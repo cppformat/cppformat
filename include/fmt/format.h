@@ -165,14 +165,6 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 #  define FMT_REDUCE_INT_INSTANTIATIONS 0
 #endif
 
-// zmij defaults to C++14 relaxed constexpr and to __int128 wherever it is
-// available, including NVCC and clang-cl, where fmt doesn't use it.
-#ifndef FMT_ZMIJ_USE_CONSTEXPR
-#  define FMT_ZMIJ_USE_CONSTEXPR FMT_USE_CONSTEXPR
-#endif
-#ifndef FMT_ZMIJ_USE_INT128
-#  define FMT_ZMIJ_USE_INT128 FMT_USE_INT128
-#endif
 // MSVC up to at least 19.37 miscompiles zmij's SSE2 code on 32-bit x86: the
 // upper half of _mm_set_epi64x of a computed 64-bit value comes out wrong.
 #if !defined(FMT_ZMIJ_USE_SSE) && defined(_M_IX86) && FMT_MSC_VERSION && \
@@ -192,30 +184,14 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 #  include <type_traits>  // std::conditional
 #endif
 
-#ifdef _MSVC_LANG
-#  define FMT_ZMIJ_CPLUSPLUS _MSVC_LANG
-#else
-#  define FMT_ZMIJ_CPLUSPLUS __cplusplus
-#endif
-
-#if FMT_ZMIJ_CPLUSPLUS >= 202002L && !defined(FMT_MODULE)
+#if FMT_CPLUSPLUS >= 202002L && !defined(FMT_MODULE)
 #  include <bit>  // std::bit_cast
 #endif
 
-#ifdef _MSC_VER
-#  ifndef FMT_MODULE
-#    include <intrin.h>  // __lzcnt64/_umul128/__umulh
-#  endif
-#  define FMT_ZMIJ_MSC_VER _MSC_VER
-#else
-#  define FMT_ZMIJ_MSC_VER 0
+#if defined(_MSC_VER) && !defined(FMT_MODULE)
+#  include <intrin.h>  // __lzcnt64/_umul128/__umulh
 #endif
 
-#if defined(__has_builtin) && !defined(FMT_ZMIJ_NO_BUILTINS)
-#  define FMT_ZMIJ_HAS_BUILTIN(x) __has_builtin(x)
-#else
-#  define FMT_ZMIJ_HAS_BUILTIN(x) 0
-#endif
 // GCC only has __has_builtin since version 10, but has had __builtin_clzll,
 // __builtin_ctzll and __builtin_bswap64 much longer.
 #if defined(__GNUC__) && !defined(FMT_ZMIJ_NO_BUILTINS)
@@ -231,16 +207,11 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 #else
 #  define FMT_ZMIJ_HAS_ATTRIBUTE(x) 0
 #endif
-#ifdef __has_cpp_attribute
-#  define FMT_ZMIJ_HAS_CPP_ATTRIBUTE(x) __has_cpp_attribute(x)
-#else
-#  define FMT_ZMIJ_HAS_CPP_ATTRIBUTE(x) 0
-#endif
 
 #ifdef FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED
 // Use the provided definition.
 #elif defined(__cpp_lib_is_constant_evaluated) ||                    \
-    FMT_ZMIJ_HAS_BUILTIN(__builtin_is_constant_evaluated) ||         \
+    FMT_HAS_BUILTIN(__builtin_is_constant_evaluated) ||              \
     (defined(_MSC_VER) && _MSC_VER >= 1925 && !defined(__clang__) && \
      !defined(__CUDACC__) && !defined(FMT_ZMIJ_NO_BUILTINS))
 #  define FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED 1
@@ -248,20 +219,7 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 #  define FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED 0
 #endif
 
-// Disabling C++14 relaxed constexpr costs ~2x, so it is opt-in, not detected.
-#ifndef FMT_ZMIJ_USE_CONSTEXPR
-#  define FMT_ZMIJ_USE_CONSTEXPR 1
-#endif
-#if FMT_ZMIJ_USE_CONSTEXPR
-#  define FMT_ZMIJ_CONSTEXPR constexpr
-#  define FMT_ZMIJ_DEFAULT(...) = __VA_ARGS__
-#else
-#  define FMT_ZMIJ_CONSTEXPR
-// A default member initializer makes its class a non-aggregate in C++11.
-#  define FMT_ZMIJ_DEFAULT(...)
-#endif
-
-#if defined(__cpp_lib_is_constant_evaluated) && FMT_ZMIJ_USE_CONSTEXPR
+#if defined(__cpp_lib_is_constant_evaluated) && FMT_USE_CONSTEXPR
 #  define FMT_ZMIJ_CONSTEXPR20 constexpr
 #else
 #  define FMT_ZMIJ_CONSTEXPR20
@@ -288,7 +246,7 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 
 #ifdef FMT_ZMIJ_USE_SSE
 // Use the provided definition.
-#elif defined(_M_IX86) && FMT_ZMIJ_MSC_VER && !defined(__clang__)
+#elif defined(_M_IX86) && FMT_MSC_VERSION && !defined(__clang__)
 // MSVC up to at least 19.37 miscompiles the SSE2 code on 32-bit x86: the
 // upper half of _mm_set_epi64x of a computed 64-bit value comes out wrong.
 #  define FMT_ZMIJ_USE_SSE 0
@@ -322,17 +280,17 @@ static_assert(!FMT_ZMIJ_USE_SSE4_1 || FMT_ZMIJ_USE_SSE, "SSE4.1 requires SSE");
 
 #if FMT_ZMIJ_HAS_ATTRIBUTE(always_inline) && !FMT_ZMIJ_OPTIMIZE_SIZE
 #  define FMT_ZMIJ_INLINE __attribute__((always_inline)) inline
-#elif FMT_ZMIJ_MSC_VER
+#elif FMT_MSC_VERSION
 #  define FMT_ZMIJ_INLINE __forceinline
 #else
 #  define FMT_ZMIJ_INLINE inline
 #endif
 
-#if FMT_ZMIJ_CPLUSPLUS >= 202002L && FMT_ZMIJ_HAS_CPP_ATTRIBUTE(likely) && \
-    FMT_ZMIJ_HAS_CPP_ATTRIBUTE(unlikely)
+#if FMT_CPLUSPLUS >= 202002L && FMT_HAS_CPP_ATTRIBUTE(likely) && \
+    FMT_HAS_CPP_ATTRIBUTE(unlikely)
 #  define FMT_ZMIJ_LIKELY(x) (x) [[likely]]
 #  define FMT_ZMIJ_UNLIKELY(x) (x) [[unlikely]]
-#elif FMT_ZMIJ_HAS_BUILTIN(__builtin_expect) || FMT_ZMIJ_GNUC_BUILTINS
+#elif FMT_HAS_BUILTIN(__builtin_expect) || FMT_ZMIJ_GNUC_BUILTINS
 #  define FMT_ZMIJ_LIKELY(x) (__builtin_expect(!!(x), 1))
 #  define FMT_ZMIJ_UNLIKELY(x) (__builtin_expect(!!(x), 0))
 #else
@@ -340,7 +298,7 @@ static_assert(!FMT_ZMIJ_USE_SSE4_1 || FMT_ZMIJ_USE_SSE, "SSE4.1 requires SSE");
 #  define FMT_ZMIJ_UNLIKELY(x) (x)
 #endif
 
-#if FMT_ZMIJ_CPLUSPLUS >= 201703L && FMT_ZMIJ_HAS_CPP_ATTRIBUTE(maybe_unused)
+#if FMT_CPLUSPLUS >= 201703L && FMT_HAS_CPP_ATTRIBUTE(maybe_unused)
 #  define FMT_ZMIJ_MAYBE_UNUSED maybe_unused
 #elif defined(__GNUC__)
 #  define FMT_ZMIJ_MAYBE_UNUSED gnu::unused
@@ -416,10 +374,10 @@ constexpr bool is_big_endian = true;
 constexpr bool is_big_endian = false;
 #endif
 
-inline auto bswap64(uint64_t x) noexcept -> uint64_t {
-#if FMT_ZMIJ_HAS_BUILTIN(__builtin_bswap64) || FMT_ZMIJ_GNUC_BUILTINS
+inline auto byteswap(uint64_t x) noexcept -> uint64_t {
+#if FMT_HAS_BUILTIN(__builtin_bswap64) || FMT_ZMIJ_GNUC_BUILTINS
   return __builtin_bswap64(x);
-#elif FMT_ZMIJ_MSC_VER
+#elif FMT_MSC_VERSION
   return _byteswap_uint64(x);
 #else
   return ((x & 0xff00000000000000) >> 56) | ((x & 0x00ff000000000000) >> 40) |
@@ -432,7 +390,7 @@ inline auto bswap64(uint64_t x) noexcept -> uint64_t {
 inline FMT_ZMIJ_CONSTEXPR20 auto clz(uint64_t x) noexcept -> int {
   assert(x != 0);
   if (!is_constant_evaluated()) {
-#if FMT_ZMIJ_HAS_BUILTIN(__builtin_clzll) || FMT_ZMIJ_GNUC_BUILTINS
+#if FMT_HAS_BUILTIN(__builtin_clzll) || FMT_ZMIJ_GNUC_BUILTINS
     return __builtin_clzll(x);
 #elif defined(_M_AMD64) && defined(__AVX2__)
     // Use lzcnt only on AVX2-capable CPUs that have this BMI instruction.
@@ -441,7 +399,7 @@ inline FMT_ZMIJ_CONSTEXPR20 auto clz(uint64_t x) noexcept -> int {
     unsigned long idx;
     _BitScanReverse64(&idx, x);
     return 63 - idx;
-#elif FMT_ZMIJ_MSC_VER
+#elif FMT_MSC_VERSION
     unsigned long idx;
     if (_BitScanReverse(&idx, uint32_t(x >> 32))) return 31 - idx;
     _BitScanReverse(&idx, uint32_t(x));
@@ -520,14 +478,6 @@ struct uint128 {
   }
 };
 
-#ifdef FMT_ZMIJ_USE_INT128
-// Use the provided definition.
-#elif defined(__SIZEOF_INT128__)
-#  define FMT_ZMIJ_USE_INT128 1
-#else
-#  define FMT_ZMIJ_USE_INT128 0
-#endif
-
 #ifdef FMT_ZMIJ_USE_FLOAT128
 // Use the provided definition.
 #elif defined(__SIZEOF_FLOAT128__)
@@ -536,16 +486,16 @@ struct uint128 {
 #  define FMT_ZMIJ_USE_FLOAT128 0
 #endif
 
-#if FMT_ZMIJ_USE_INT128
+#if FMT_USE_INT128
 using uint128_t = __uint128_t;
 #else
 using uint128_t = uint128;
-#endif  // FMT_ZMIJ_USE_INT128
+#endif  // FMT_USE_INT128
 
 // Computes 128-bit result of multiplication of two 64-bit unsigned integers.
-inline FMT_ZMIJ_CONSTEXPR auto umul128(uint64_t x, uint64_t y) noexcept
+inline FMT_CONSTEXPR auto umul128(uint64_t x, uint64_t y) noexcept
     -> uint128_t {
-#if FMT_ZMIJ_USE_INT128
+#if FMT_USE_INT128
   return uint128_t(x) * y;
 #else
 #  if FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED && defined(_M_AMD64)
@@ -569,11 +519,11 @@ inline FMT_ZMIJ_CONSTEXPR auto umul128(uint64_t x, uint64_t y) noexcept
 
   uint64_t cs = (bd >> 32) + uint32_t(ad) + uint32_t(bc);  // cross sum
   return {ac + (ad >> 32) + (bc >> 32) + (cs >> 32), (cs << 32) + uint32_t(bd)};
-#endif  // FMT_ZMIJ_USE_INT128
+#endif  // FMT_USE_INT128
 }
 
-inline FMT_ZMIJ_CONSTEXPR auto umul192_hi128(uint64_t x_hi, uint64_t x_lo,
-                                             uint64_t y) noexcept -> uint128 {
+inline FMT_CONSTEXPR auto umul192_hi128(uint64_t x_hi, uint64_t x_lo,
+                                        uint64_t y) noexcept -> uint128 {
   uint128_t p = umul128(x_hi, y);
   uint64_t lo = uint64_t(p) + uint64_t(umul128(x_lo, y) >> 64);
   return {uint64_t(p >> 64) + (lo < uint64_t(p)), lo};
@@ -583,8 +533,7 @@ inline FMT_ZMIJ_CONSTEXPR auto umul192_hi128(uint64_t x_hi, uint64_t x_lo,
 // floor(log10(3/4 * 2**bin_exp)) otherwise, without branching.
 constexpr auto compute_dec_exp(int bin_exp, bool regular = true) noexcept
     -> int {
-#if FMT_ZMIJ_USE_CONSTEXPR  // In C++11, GCC rejects assert in noexcept
-                            // constexpr.
+#if FMT_USE_CONSTEXPR  // In C++11, GCC rejects assert in noexcept constexpr.
   assert(bin_exp >= -1334 && bin_exp <= 2620);
 #endif
   // 315653 is round(log10(2) * 2**20) and 131072 is -log10(3/4) * 2**20
@@ -737,7 +686,7 @@ template <typename T> constexpr uint32_t pow10_data<T>::pow5[];
 
 // Computes the 128-bit significand of 10**exp rounded down using method by
 // Dougall Johnson.
-inline FMT_ZMIJ_CONSTEXPR auto compute_pow10(int exp) noexcept -> uint128 {
+inline FMT_CONSTEXPR auto compute_pow10(int exp) noexcept -> uint128 {
   using data = pow10_data<>;
   constexpr int min_exp = -307;
   constexpr int stride = sizeof(data::minor) / sizeof(*data::minor);
@@ -769,8 +718,7 @@ inline FMT_ZMIJ_CONSTEXPR auto compute_pow10(int exp) noexcept -> uint128 {
 // 10^dec_exp puts the decimal point in different bit positions:
 //   3 * 2**59 / 100 = 1.72...e+16  (needs shift = 1 + 1)
 //   3 * 2**60 / 100 = 3.45...e+16  (needs shift = 2 + 1)
-inline FMT_ZMIJ_CONSTEXPR auto compute_exp_shift(int bin_exp,
-                                                 int dec_exp) noexcept
+inline FMT_CONSTEXPR auto compute_exp_shift(int bin_exp, int dec_exp) noexcept
     -> signed char {
   assert(dec_exp >= -350 && dec_exp <= 350);
   // log2_pow10_sig = round(log2(10) * 2**log2_pow10_exp) + 1
@@ -830,7 +778,7 @@ inline FMT_ZMIJ_CONSTEXPR20 auto copy_n(char* out, const char* in,
 
 // Divides x by 10 in place and returns the remainder.
 inline auto divmod10(uint128_t& x) noexcept -> uint64_t {
-#if FMT_ZMIJ_USE_INT128
+#if FMT_USE_INT128
   uint64_t r = uint64_t(x % 10);
   x /= 10;
   return r;
@@ -853,8 +801,7 @@ struct bigint {
   int max_limbs;      // Available limbs in `limbs`.
 
   // Callers must size `max_limbs` for the largest value the number will reach.
-  FMT_ZMIJ_CONSTEXPR bigint(uint128_t value, uint32_t* buffer,
-                            int size) noexcept
+  FMT_CONSTEXPR bigint(uint128_t value, uint32_t* buffer, int size) noexcept
       : limbs(buffer), max_limbs(size) {
     uint64_t lo = uint64_t(value), hi = uint64_t(value >> 64);
     limbs[0] = uint32_t(lo);
@@ -866,12 +813,12 @@ struct bigint {
     trim();
   }
 
-  FMT_ZMIJ_CONSTEXPR void trim() noexcept {
+  FMT_CONSTEXPR void trim() noexcept {
     while (num_limbs > 0 && limbs[num_limbs - 1] == 0) --num_limbs;
   }
 
   // Shifts left by `n`.
-  FMT_ZMIJ_CONSTEXPR void shl(int n) noexcept {
+  FMT_CONSTEXPR void shl(int n) noexcept {
     assert(n >= 0);
     if (num_limbs == 0) return;
     int limb_shift = n >> 5, bit_shift = n & 31;
@@ -893,7 +840,7 @@ struct bigint {
   }
 
   // Divides by 10**9 in place and returns the remainder.
-  FMT_ZMIJ_CONSTEXPR auto divmod_1e9() noexcept -> uint32_t {
+  FMT_CONSTEXPR auto divmod_1e9() noexcept -> uint32_t {
     uint64_t rem = 0;
     for (int i = num_limbs - 1; i >= 0; --i) {
       uint64_t div = rem << 32 | limbs[i];
@@ -905,7 +852,7 @@ struct bigint {
   }
 
   // Multiplies in place by a nonzero `factor`.
-  FMT_ZMIJ_CONSTEXPR void mul(uint32_t factor) noexcept {
+  FMT_CONSTEXPR void mul(uint32_t factor) noexcept {
     assert(factor != 0);
     uint64_t carry = 0;
     for (int i = 0; i < num_limbs; ++i) {
@@ -919,7 +866,7 @@ struct bigint {
   }
 
   // Multiplies in place by 5**n.
-  FMT_ZMIJ_CONSTEXPR void mul_pow5(int n) noexcept {
+  FMT_CONSTEXPR void mul_pow5(int n) noexcept {
     assert(n >= 0);
     while (n >= 13) {  // 5**13 is the largest power of five below 2**32.
       mul(1220703125u);
@@ -931,8 +878,7 @@ struct bigint {
 
 // Emits n's decimal digits (most significant first) ending at `end`, consuming
 // n, and returns a pointer to the first (most significant) digit.
-inline FMT_ZMIJ_CONSTEXPR auto write_digits(bigint n, char* end) noexcept
-    -> char* {
+inline FMT_CONSTEXPR auto write_digits(bigint n, char* end) noexcept -> char* {
   char* p = end;
   uint32_t group = n.divmod_1e9();
   while (n.num_limbs != 0) {  // Lower groups keep all 9 digits.
@@ -946,8 +892,8 @@ inline FMT_ZMIJ_CONSTEXPR auto write_digits(bigint n, char* end) noexcept
 }
 
 // Returns true if any character in [first, last) is not '0'.
-inline FMT_ZMIJ_CONSTEXPR auto any_nonzero(const char* first,
-                                           const char* last) noexcept -> bool {
+inline FMT_CONSTEXPR auto any_nonzero(const char* first,
+                                      const char* last) noexcept -> bool {
   for (; first < last; ++first)
     if (*first != '0') return true;
   return false;
@@ -1000,7 +946,7 @@ auto write_fixed(char* buffer, Float value, int precision) noexcept -> char*;
 
 // Writes the decimal exponent as 'e', a sign and at least two digits, up to
 // four (e.g. e+05 or e+4932, enough for extended long double).
-inline FMT_ZMIJ_CONSTEXPR auto write_big_exp(char* buffer, int dec_exp) noexcept
+inline FMT_CONSTEXPR auto write_big_exp(char* buffer, int dec_exp) noexcept
     -> char* {
   *buffer++ = 'e';
   *buffer++ = dec_exp >= 0 ? '+' : '-';
@@ -1023,7 +969,7 @@ struct writer {
   size_t count;  // total chars, including any dropped past `end`
 
   // The write functions return `count`, the running total of requested chars.
-  FMT_ZMIJ_INLINE FMT_ZMIJ_CONSTEXPR auto write(char c) noexcept -> size_t {
+  FMT_ZMIJ_INLINE FMT_CONSTEXPR auto write(char c) noexcept -> size_t {
     if (out < end) *out++ = c;
     return ++count;
   }
