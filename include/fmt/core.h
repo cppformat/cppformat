@@ -143,6 +143,17 @@
 #  define FMT_CONSTEXPR20
 #endif
 
+// Detect std::is_constant_evaluated or the builtin that predates it.
+#ifdef FMT_USE_IS_CONSTANT_EVALUATED
+// Use the provided definition.
+#elif defined(__cpp_lib_is_constant_evaluated) ||       \
+    FMT_HAS_BUILTIN(__builtin_is_constant_evaluated) || \
+    (FMT_MSC_VERSION >= 1925 && !FMT_CLANG_VERSION && !defined(__CUDACC__))
+#  define FMT_USE_IS_CONSTANT_EVALUATED 1
+#else
+#  define FMT_USE_IS_CONSTANT_EVALUATED 0
+#endif
+
 // Check if exceptions are disabled.
 #ifdef FMT_USE_EXCEPTIONS
 // Use the provided definition.
@@ -390,6 +401,8 @@ constexpr auto is_constant_evaluated(bool default_value = false) noexcept
 #elif defined(__cpp_lib_is_constant_evaluated)
   ignore_unused(default_value);
   return std::is_constant_evaluated();
+#elif FMT_USE_IS_CONSTANT_EVALUATED
+  return (void)default_value, __builtin_is_constant_evaluated();
 #else
   return default_value;
 #endif
