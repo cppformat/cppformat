@@ -214,17 +214,6 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 // and is not IEEE 754, so the long double API is not provided for it.
 #define FMT_ZMIJ_USE_LONG_DOUBLE (LDBL_MANT_DIG != 106)
 
-#ifdef FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED
-// Use the provided definition.
-#elif defined(__cpp_lib_is_constant_evaluated) ||                    \
-    FMT_HAS_BUILTIN(__builtin_is_constant_evaluated) ||              \
-    (defined(_MSC_VER) && _MSC_VER >= 1925 && !defined(__clang__) && \
-     !defined(__CUDACC__) && !defined(FMT_ZMIJ_NO_BUILTINS))
-#  define FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED 1
-#else
-#  define FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED 0
-#endif
-
 #ifdef __x86_64__
 #  define FMT_ZMIJ_X86_64 1
 #else
@@ -342,15 +331,7 @@ enum {
 
 namespace detail {
 
-constexpr auto is_constant_evaluated() noexcept -> bool {
-#ifdef __cpp_lib_is_constant_evaluated
-  return std::is_constant_evaluated();
-#elif FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED
-  return __builtin_is_constant_evaluated();
-#else
-  return false;
-#endif
-}
+using fmt::detail::is_constant_evaluated;
 
 #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
 constexpr bool is_big_endian = true;
@@ -474,13 +455,13 @@ inline FMT_CONSTEXPR auto umul128(uint64_t x, uint64_t y) noexcept
 #if FMT_USE_INT128
   return uint128_t(x) * y;
 #else
-#  if FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED && defined(_M_AMD64)
+#  if FMT_USE_IS_CONSTANT_EVALUATED && defined(_M_AMD64)
   if (!is_constant_evaluated()) {
     uint64_t hi = 0;
     uint64_t lo = _umul128(x, y, &hi);
     return {hi, lo};
   }
-#  elif FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED && defined(_M_ARM64)
+#  elif FMT_USE_IS_CONSTANT_EVALUATED && defined(_M_ARM64)
   if (!is_constant_evaluated()) return {__umulh(x, y), x * y};
 #  endif
   uint64_t a = x >> 32;

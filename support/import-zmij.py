@@ -27,7 +27,8 @@ end_marker = '\nFMT_END_NAMESPACE\n'
 # clang-cl. The rest are renamed to FMT_ZMIJ_.
 fmt_macros = ['CPLUSPLUS', 'MSC_VERSION', 'CLANG_VERSION', 'HAS_BUILTIN',
               'HAS_CPP_ATTRIBUTE', 'USE_CONSTEXPR', 'CONSTEXPR', 'CONSTEXPR20',
-              'USE_INT128', 'USE_FLOAT128', 'INLINE', 'OPTIMIZE_SIZE']
+              'USE_INT128', 'USE_FLOAT128', 'INLINE', 'OPTIMIZE_SIZE',
+              'USE_IS_CONSTANT_EVALUATED']
 
 
 def sub(text, old, new):
@@ -101,6 +102,17 @@ def generate(zmij_dir):
     h = cut(h, '#ifdef ZMIJ_USE_FLOAT128\n', '#endif\n\n')
     h = cut(h, '#if ZMIJ_HAS_ATTRIBUTE(always_inline)', '#endif\n\n')
     h = cut(h, '#ifdef ZMIJ_OPTIMIZE_SIZE\n', '#endif\n\n')
+    h = cut(h, '#ifdef ZMIJ_USE_IS_CONSTANT_EVALUATED\n', '#endif\n\n')
+    # fmt's is_constant_evaluated does the same, with a workaround for clang 14.
+    h = sub(h, 'constexpr auto is_constant_evaluated() noexcept -> bool {\n'
+            '#ifdef __cpp_lib_is_constant_evaluated\n'
+            '  return std::is_constant_evaluated();\n'
+            '#elif ZMIJ_USE_IS_CONSTANT_EVALUATED\n'
+            '  return __builtin_is_constant_evaluated();\n'
+            '#else\n'
+            '  return false;\n'
+            '#endif\n'
+            '}\n', 'using fmt::detail::is_constant_evaluated;\n')
     # Integer formatting.
     h = cut(h, '// Minimum buffer capacities for integer write functions.',
             '};\n\n')
