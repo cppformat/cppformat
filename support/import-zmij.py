@@ -28,7 +28,7 @@ end_marker = '\nFMT_END_NAMESPACE\n'
 # ZMIJ_OPTIMIZE_SIZE, which fmt defines differently.
 fmt_macros = ['CPLUSPLUS', 'MSC_VERSION', 'CLANG_VERSION', 'HAS_BUILTIN',
               'HAS_CPP_ATTRIBUTE', 'USE_CONSTEXPR', 'CONSTEXPR', 'CONSTEXPR20',
-              'USE_INT128']
+              'USE_INT128', 'USE_FLOAT128']
 
 
 def sub(text, old, new):
@@ -99,6 +99,7 @@ def generate(zmij_dir):
     h = cut(h, '#if defined(__cpp_lib_is_constant_evaluated) && '
             'ZMIJ_USE_CONSTEXPR\n', '#endif\n\n')
     h = cut(h, '#ifdef ZMIJ_USE_INT128\n', '#endif\n\n')
+    h = cut(h, '#ifdef ZMIJ_USE_FLOAT128\n', '#endif\n\n')
     # Integer formatting.
     h = cut(h, '// Minimum buffer capacities for integer write functions.',
             '};\n\n')

@@ -165,6 +165,17 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 #  define FMT_REDUCE_INT_INSTANTIATIONS 0
 #endif
 
+#if defined(FMT_USE_FLOAT128)
+// Use the provided definition.
+#elif FMT_CLANG_VERSION >= 309 && FMT_HAS_INCLUDE(<quadmath.h>)
+#  define FMT_USE_FLOAT128 1
+#elif FMT_GCC_VERSION && defined(_GLIBCXX_USE_FLOAT128) && \
+    !defined(__STRICT_ANSI__)
+#  define FMT_USE_FLOAT128 1
+#else
+#  define FMT_USE_FLOAT128 0
+#endif
+
 // MSVC up to at least 19.37 miscompiles zmij's SSE2 code on 32-bit x86: the
 // upper half of _mm_set_epi64x of a computed 64-bit value comes out wrong.
 #if !defined(FMT_ZMIJ_USE_SSE) && defined(_M_IX86) && FMT_MSC_VERSION && \
@@ -472,14 +483,6 @@ struct uint128 {
   }
 };
 
-#ifdef FMT_ZMIJ_USE_FLOAT128
-// Use the provided definition.
-#elif defined(__SIZEOF_FLOAT128__)
-#  define FMT_ZMIJ_USE_FLOAT128 1
-#else
-#  define FMT_ZMIJ_USE_FLOAT128 0
-#endif
-
 #if FMT_USE_INT128
 using uint128_t = __uint128_t;
 #else
@@ -539,7 +542,7 @@ constexpr auto ilog2(int n) noexcept -> int {
   return n > 1 ? 1 + ilog2(n >> 1) : 0;
 }
 
-#if FMT_ZMIJ_USE_FLOAT128
+#if FMT_USE_FLOAT128
 template <typename T> struct is_float128 : std::is_same<T, __float128> {};
 #else
 template <typename T> struct is_float128 : std::false_type {};
@@ -2278,16 +2281,6 @@ using is_integer =
                   !std::is_same<T, char>::value &&
                   !std::is_same<T, wchar_t>::value>;
 
-#if defined(FMT_USE_FLOAT128)
-// Use the provided definition.
-#elif FMT_CLANG_VERSION >= 309 && FMT_HAS_INCLUDE(<quadmath.h>)
-#  define FMT_USE_FLOAT128 1
-#elif FMT_GCC_VERSION && defined(_GLIBCXX_USE_FLOAT128) && \
-    !defined(__STRICT_ANSI__)
-#  define FMT_USE_FLOAT128 1
-#else
-#  define FMT_USE_FLOAT128 0
-#endif
 #if FMT_USE_FLOAT128
 using float128 = __float128;
 #else
