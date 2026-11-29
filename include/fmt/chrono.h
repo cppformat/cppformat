@@ -2235,8 +2235,7 @@ struct formatter<sys_time<Duration>, Char> : private formatter<std::tm, Char> {
     Duration epoch = val.time_since_epoch();
     auto subsecs = epoch - detail::duration_cast<std::chrono::seconds>(epoch);
     if (subsecs.count() < 0) {
-      auto second =
-          detail::duration_cast<decltype(subsecs)>(std::chrono::seconds(1));
+      auto second = std::chrono::seconds(1);
       if (tm.tm_sec != 0) {
         --tm.tm_sec;
       } else {
