@@ -113,6 +113,31 @@ def generate(zmij_dir):
             '  return false;\n'
             '#endif\n'
             '}\n', 'using fmt::detail::is_constant_evaluated;\n')
+    # fmt's clz has the same implementation.
+    h = sub(h, 'inline ZMIJ_CONSTEXPR20 auto clz(uint64_t x) noexcept -> int {\n'
+            '  assert(x != 0);\n'
+            '  if (!is_constant_evaluated()) {\n'
+            '#if ZMIJ_HAS_BUILTIN(__builtin_clzll) || ZMIJ_GNUC_BUILTINS\n'
+            '    return __builtin_clzll(x);\n'
+            '#elif defined(_M_AMD64) && defined(__AVX2__)\n'
+            '    // Use lzcnt only on AVX2-capable CPUs that have this BMI '
+            'instruction.\n'
+            '    return __lzcnt64(x);\n'
+            '#elif defined(_M_AMD64) || defined(_M_ARM64)\n'
+            '    unsigned long idx;\n'
+            '    _BitScanReverse64(&idx, x);\n'
+            '    return 63 - idx;\n'
+            '#elif ZMIJ_MSC_VERSION\n'
+            '    unsigned long idx;\n'
+            '    if (_BitScanReverse(&idx, uint32_t(x >> 32))) return 31 - idx;\n'
+            '    _BitScanReverse(&idx, uint32_t(x));\n'
+            '    return 63 - idx;\n'
+            '#endif\n'
+            '  }\n'
+            '  int n = 64;\n'
+            '  for (; x > 0; x >>= 1) --n;\n'
+            '  return n;\n'
+            '}\n', 'using fmt::detail::clz;\n')
     # Integer formatting.
     h = cut(h, '// Minimum buffer capacities for integer write functions.',
             '};\n\n')
