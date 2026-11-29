@@ -299,7 +299,11 @@ FMT_PRAGMA_MSVC(warning(disable : 4702))
 #  define FMT_API
 #endif
 
-#ifndef FMT_OPTIMIZE_SIZE
+#ifdef FMT_OPTIMIZE_SIZE
+// Use the provided definition.
+#elif defined(__OPTIMIZE_SIZE__)
+#  define FMT_OPTIMIZE_SIZE 1
+#else
 #  define FMT_OPTIMIZE_SIZE 0
 #endif
 

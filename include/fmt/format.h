@@ -270,14 +270,6 @@ static_assert(!FMT_ZMIJ_USE_SSE4_1 || FMT_ZMIJ_USE_SSE, "SSE4.1 requires SSE");
 #  define FMT_ZMIJ_USE_SSE4_1 0
 #endif
 
-#ifdef FMT_ZMIJ_OPTIMIZE_SIZE
-// Use the provided definition.
-#elif defined(__OPTIMIZE_SIZE__)
-#  define FMT_ZMIJ_OPTIMIZE_SIZE 1
-#else
-#  define FMT_ZMIJ_OPTIMIZE_SIZE 0
-#endif
-
 #if FMT_CPLUSPLUS >= 202002L && FMT_HAS_CPP_ATTRIBUTE(likely) && \
     FMT_HAS_CPP_ATTRIBUTE(unlikely)
 #  define FMT_ZMIJ_LIKELY(x) (x) [[likely]]

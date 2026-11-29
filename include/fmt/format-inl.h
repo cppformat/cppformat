@@ -61,7 +61,7 @@ extern "C" void __tsan_release(void*);
 #endif
 
 #ifndef FMT_ZMIJ_USE_EXP_STRING_TABLE
-#  define FMT_ZMIJ_USE_EXP_STRING_TABLE FMT_ZMIJ_OPTIMIZE_SIZE == 0
+#  define FMT_ZMIJ_USE_EXP_STRING_TABLE FMT_OPTIMIZE_SIZE == 0
 #endif
 
 // Declares struct members that must live in memory on ARM64 but are encoded as
@@ -285,7 +285,7 @@ FMT_INLINE_VARIABLE constexpr uint64_t pow10s[] = {
 // 128-bit significands of powers of 10 rounded down.
 struct pow10_significand_table {
   static constexpr bool compress =
-      FMT_ZMIJ_OPTIMIZE_SIZE != 0 || FMT_USE_CONSTEXPR == 0;
+      FMT_OPTIMIZE_SIZE != 0 || FMT_USE_CONSTEXPR == 0;
   static constexpr bool split_tables = !compress && FMT_ZMIJ_AARCH64 != 0;
   static constexpr int num_pow10s = 649;
   uint64_t data[compress ? 1 : num_pow10s * 2] = {};
@@ -322,8 +322,7 @@ struct pow10_significand_table {
 };
 
 struct exp_shift_table {
-  static constexpr bool enable =
-      FMT_ZMIJ_OPTIMIZE_SIZE == 0 && FMT_USE_CONSTEXPR;
+  static constexpr bool enable = FMT_OPTIMIZE_SIZE == 0 && FMT_USE_CONSTEXPR;
   // extra_shift in [4, 11]: >= 4 keeps the top four bits of the fraction in
   // p.hi for the digit lookup (and shift non-negative), <= 11 keeps
   // bin_sig << shift in 64 bits (bin_sig < 2**53, shift <= extra_shift).
@@ -497,9 +496,9 @@ struct float_shuffle_table {
 constexpr auto fixed_entry_align() noexcept -> int {
   // 64 aligns entry to a cache line; 32 makes indexing use `lsl #5` rather
   // than `umaddl`.
-  return FMT_ZMIJ_USE_SSE4_1                           ? 64
-         : FMT_ZMIJ_AARCH64 && !FMT_ZMIJ_OPTIMIZE_SIZE ? 32
-                                                       : 1;
+  return FMT_ZMIJ_USE_SSE4_1                      ? 64
+         : FMT_ZMIJ_AARCH64 && !FMT_OPTIMIZE_SIZE ? 32
+                                                  : 1;
 }
 
 // Per-decimal-exponent buffer layout for branchless fixed-notation output.
