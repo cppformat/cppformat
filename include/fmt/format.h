@@ -203,9 +203,12 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 #  include <intrin.h>  // __lzcnt64/_umul128/__umulh
 #endif
 
+#ifndef FMT_ZMIJ_USE_BUILTINS
+#  define FMT_ZMIJ_USE_BUILTINS 1
+#endif
 // GCC only has __has_builtin since version 10, but has had __builtin_clzll,
 // __builtin_ctzll and __builtin_bswap64 much longer.
-#if defined(__GNUC__) && !defined(FMT_ZMIJ_NO_BUILTINS)
+#if defined(__GNUC__) && FMT_ZMIJ_USE_BUILTINS
 #  define FMT_ZMIJ_GNUC_BUILTINS 1
 #else
 #  define FMT_ZMIJ_GNUC_BUILTINS 0
