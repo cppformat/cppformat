@@ -24,11 +24,11 @@ h_marker = '#ifndef FMT_MODULE\n#  include <assert.h>  // assert\n'
 end_marker = '\nFMT_END_NAMESPACE\n'
 # ZMIJ_ macros that are replaced with the FMT_ ones of the same name, so that
 # zmij follows fmt's configuration, e.g. not using __int128 with NVCC and
-# clang-cl. The rest are renamed to FMT_ZMIJ_, including ZMIJ_INLINE and
-# ZMIJ_OPTIMIZE_SIZE, which fmt defines differently.
+# clang-cl. The rest are renamed to FMT_ZMIJ_, including ZMIJ_OPTIMIZE_SIZE,
+# which fmt defines differently.
 fmt_macros = ['CPLUSPLUS', 'MSC_VERSION', 'CLANG_VERSION', 'HAS_BUILTIN',
               'HAS_CPP_ATTRIBUTE', 'USE_CONSTEXPR', 'CONSTEXPR', 'CONSTEXPR20',
-              'USE_INT128', 'USE_FLOAT128']
+              'USE_INT128', 'USE_FLOAT128', 'INLINE']
 
 
 def sub(text, old, new):
@@ -100,6 +100,7 @@ def generate(zmij_dir):
             'ZMIJ_USE_CONSTEXPR\n', '#endif\n\n')
     h = cut(h, '#ifdef ZMIJ_USE_INT128\n', '#endif\n\n')
     h = cut(h, '#ifdef ZMIJ_USE_FLOAT128\n', '#endif\n\n')
+    h = cut(h, '#if ZMIJ_HAS_ATTRIBUTE(always_inline)', '#endif\n\n')
     # Integer formatting.
     h = cut(h, '// Minimum buffer capacities for integer write functions.',
             '};\n\n')
@@ -114,8 +115,10 @@ def generate(zmij_dir):
     h = cut(h, '// Not inlined, so that callers use the instantiations in '
             'zmij.cc.\n', '#endif\n\n')
     h = cut(h, '#if ZMIJ_HAS_ATTRIBUTE(noinline)\n', '#endif\n\n')
-    for name in ['NOINLINE', 'extern template', 'write_unsigned',
-                 'write_signed']:
+    # Only ZMIJ_INLINE and ZMIJ_NOINLINE use ZMIJ_HAS_ATTRIBUTE.
+    h = cut(h, '#ifdef __has_attribute\n', '#endif\n')
+    for name in ['NOINLINE', 'HAS_ATTRIBUTE', 'extern template',
+                 'write_unsigned', 'write_signed']:
         if name in h:
             sys.exit(f'{name} is still in zmij.h')
 

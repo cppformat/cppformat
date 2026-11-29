@@ -213,11 +213,6 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 // IBM double-double, the ppc64le default long double, has a 106-bit significand
 // and is not IEEE 754, so the long double API is not provided for it.
 #define FMT_ZMIJ_USE_LONG_DOUBLE (LDBL_MANT_DIG != 106)
-#ifdef __has_attribute
-#  define FMT_ZMIJ_HAS_ATTRIBUTE(x) __has_attribute(x)
-#else
-#  define FMT_ZMIJ_HAS_ATTRIBUTE(x) 0
-#endif
 
 #ifdef FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED
 // Use the provided definition.
@@ -281,14 +276,6 @@ static_assert(!FMT_ZMIJ_USE_SSE4_1 || FMT_ZMIJ_USE_SSE, "SSE4.1 requires SSE");
 #  define FMT_ZMIJ_OPTIMIZE_SIZE 1
 #else
 #  define FMT_ZMIJ_OPTIMIZE_SIZE 0
-#endif
-
-#if FMT_ZMIJ_HAS_ATTRIBUTE(always_inline) && !FMT_ZMIJ_OPTIMIZE_SIZE
-#  define FMT_ZMIJ_INLINE __attribute__((always_inline)) inline
-#elif FMT_MSC_VERSION
-#  define FMT_ZMIJ_INLINE __forceinline
-#else
-#  define FMT_ZMIJ_INLINE inline
 #endif
 
 #if FMT_CPLUSPLUS >= 202002L && FMT_HAS_CPP_ATTRIBUTE(likely) && \
@@ -965,7 +952,7 @@ struct writer {
   size_t count;  // total chars, including any dropped past `end`
 
   // The write functions return `count`, the running total of requested chars.
-  FMT_ZMIJ_INLINE FMT_CONSTEXPR auto write(char c) noexcept -> size_t {
+  FMT_INLINE FMT_CONSTEXPR auto write(char c) noexcept -> size_t {
     if (out < end) *out++ = c;
     return ++count;
   }
@@ -976,7 +963,7 @@ struct writer {
     for (int i = 0; i < n && out < end; ++i) *out++ = s ? s[i] : '0';
   }
   // Copies at most `end - out` chars of `s[0..n)`; `n` must be non-negative.
-  FMT_ZMIJ_INLINE FMT_CONSTEXPR20 auto write(const char* s, int n) noexcept
+  FMT_INLINE FMT_CONSTEXPR20 auto write(const char* s, int n) noexcept
       -> size_t {
     assert(n >= 0);
     if (zmij::detail::is_constant_evaluated()) {
@@ -989,7 +976,7 @@ struct writer {
     return count += size_t(n);
   }
   // Writes at most `end - out` copies of '0'; `n` must be non-negative.
-  FMT_ZMIJ_INLINE FMT_CONSTEXPR20 auto write_zeros(int n) noexcept -> size_t {
+  FMT_INLINE FMT_CONSTEXPR20 auto write_zeros(int n) noexcept -> size_t {
     assert(n >= 0);
     if (zmij::detail::is_constant_evaluated()) {
       put(nullptr, n);
@@ -1209,7 +1196,7 @@ FMT_CONSTEXPR20 auto write_big(char* out, size_t n, Float value, int precision,
 }
 
 // Writes chars `a` and `b` to `out` and returns the position after them.
-FMT_ZMIJ_INLINE FMT_CONSTEXPR20 auto write2(char* out, char a, char b) noexcept
+FMT_INLINE FMT_CONSTEXPR20 auto write2(char* out, char a, char b) noexcept
     -> char* {
   if (zmij::detail::is_constant_evaluated()) {
     out[0] = a;
@@ -1250,8 +1237,8 @@ inline FMT_CONSTEXPR20 auto write_hex_exp(char* buffer, int bin_exp) noexcept
 }
 
 template <typename Float, typename UInt>
-FMT_ZMIJ_INLINE FMT_CONSTEXPR20 void normalize(UInt& bin_sig,
-                                               int64_t& bin_exp) noexcept {
+FMT_INLINE FMT_CONSTEXPR20 void normalize(UInt& bin_sig,
+                                          int64_t& bin_exp) noexcept {
   // clz counts from the top of its operand, so measure from that width.
   int lz, width;
   if (sizeof(UInt) > 8) {

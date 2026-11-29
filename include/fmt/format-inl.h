@@ -105,8 +105,8 @@ namespace zmij {
 }
 
 // Returns true_value if condition != 0, else false_value, without branching.
-FMT_ZMIJ_INLINE auto select(uint64_t condition, int64_t true_value,
-                            int64_t false_value) -> int64_t {
+FMT_INLINE auto select(uint64_t condition, int64_t true_value,
+                       int64_t false_value) -> int64_t {
   // Clang can figure it out on its own.
   if (!FMT_ZMIJ_X86_64 || FMT_CLANG_VERSION)
     return condition ? true_value : false_value;
@@ -726,8 +726,8 @@ alignas(64) FMT_INLINE_VARIABLE constexpr data static_data = {};
 #if FMT_ZMIJ_USE_NEON  // An optimized version for NEON by Dougall Johnson.
 
 // Converts four numbers < 10000, one in each 32-bit lane, to BCD digits.
-FMT_ZMIJ_INLINE auto to_bcd_4x4(int32x4_t efgh_abcd_mnop_ijkl,
-                                const data& d) noexcept -> uint8x16_t {
+FMT_INLINE auto to_bcd_4x4(int32x4_t efgh_abcd_mnop_ijkl,
+                           const data& d) noexcept -> uint8x16_t {
   // Compiler barrier, or clang breaks the subsequent MLA into UADDW + MUL.
   FMT_ZMIJ_ASM(("" : "+w"(efgh_abcd_mnop_ijkl)));
 
@@ -741,7 +741,7 @@ FMT_ZMIJ_INLINE auto to_bcd_4x4(int32x4_t efgh_abcd_mnop_ijkl,
       vmlaq_n_s16(gh_ef_cd_ab_op_mn_kl_ij, high_10s, d.multipliers16[1]));
 }
 
-FMT_ZMIJ_INLINE auto to_unshuffled_digits(uint64_t value, const data& d)
+FMT_INLINE auto to_unshuffled_digits(uint64_t value, const data& d)
     -> uint8x16_t {
   uint64_t hundred_million = d.hundred_million;
 
@@ -773,7 +773,7 @@ using m128ptr = const __m128i*;
 
 // Converts four numbers < 10000, one in each 32-bit lane, to BCD digits.
 // Digits in each 32-bit lane will be in order for SSE2, reversed for SSE4.1.
-FMT_ZMIJ_INLINE auto to_bcd_4x4(__m128i y, const data& d) noexcept -> __m128i {
+FMT_INLINE auto to_bcd_4x4(__m128i y, const data& d) noexcept -> __m128i {
   const __m128i div100 = _mm_load_si128(m128ptr(&d.div100));
   const __m128i div10 = _mm_load_si128(m128ptr(&d.div10));
 #  if FMT_ZMIJ_USE_SSE4_1
@@ -889,7 +889,7 @@ template <> struct dec_digits<64> {
 // up to 17 decimal digits (16-17 for normals) for double (num_bits == 64) and
 // up to 9 digits (8-9 for normals) for float.
 template <int num_bits>
-FMT_ZMIJ_INLINE auto to_digits(uint64_t value, const data& d) noexcept
+FMT_INLINE auto to_digits(uint64_t value, const data& d) noexcept
     -> dec_digits<num_bits> {
 #if !FMT_ZMIJ_USE_NEON && !FMT_ZMIJ_USE_SSE
   (void)d;
@@ -939,7 +939,7 @@ FMT_ZMIJ_INLINE auto to_digits(uint64_t value, const data& d) noexcept
 }
 
 template <>
-FMT_ZMIJ_INLINE auto to_digits<32>(uint64_t value, const data& d) noexcept
+FMT_INLINE auto to_digits<32>(uint64_t value, const data& d) noexcept
     -> dec_digits<32> {
 #if FMT_ZMIJ_USE_SSE4_1
   // Inline to_bcd8's SSE4.1 body so we can return the unshuffled xmm too;
@@ -973,10 +973,8 @@ FMT_ZMIJ_INLINE auto to_digits<32>(uint64_t value, const data& d) noexcept
 // Writes `digits` to `buffer`, dropping the leading '0' when drop_leading_zero
 // is set. On SIMD, folds the shift into the digit shuffle to avoid a
 // dependent 16-byte memmove.
-FMT_ZMIJ_INLINE void write_digits(char* buffer,
-                                  dec_digits<64>::digits_type digits,
-                                  bool drop_leading_zero,
-                                  const data& d) noexcept {
+FMT_INLINE void write_digits(char* buffer, dec_digits<64>::digits_type digits,
+                             bool drop_leading_zero, const data& d) noexcept {
   if (!FMT_ZMIJ_USE_NEON && !FMT_ZMIJ_USE_SSE4_1) {
     (void)d;
     memcpy(buffer, &digits, sizeof(digits));
@@ -995,18 +993,17 @@ FMT_ZMIJ_INLINE void write_digits(char* buffer,
 #endif
 }
 
-FMT_ZMIJ_INLINE void write_digits(char* buffer, uint64_t digits,
-                                  bool drop_leading_zero,
-                                  const data&) noexcept {
+FMT_INLINE void write_digits(char* buffer, uint64_t digits,
+                             bool drop_leading_zero, const data&) noexcept {
   unsigned shift = unsigned(drop_leading_zero) * 8;
   digits = is_big_endian ? digits << shift : digits >> shift;
   memcpy(buffer, &digits, sizeof(digits));
 }
 
-FMT_ZMIJ_INLINE auto write_float_simd(char* buffer, const dec_digits<32>& dig,
-                                      int last_digit, bool has_last_digit,
-                                      bool has_extra_digit, int dec_exp,
-                                      const data& d) noexcept -> char* {
+FMT_INLINE auto write_float_simd(char* buffer, const dec_digits<32>& dig,
+                                 int last_digit, bool has_last_digit,
+                                 bool has_extra_digit, int dec_exp,
+                                 const data& d) noexcept -> char* {
   // Inserted whole into lane 1: byte 0 of the entry lands at register byte
   // exp_pos (8), so the exp string fills exp_pos..exp_pos+3, its '.' and '0'
   // land at point_pos (13) and zero_pos (14), and its '0' at last_digit_pos
@@ -1036,14 +1033,13 @@ FMT_ZMIJ_INLINE auto write_float_simd(char* buffer, const dec_digits<32>& dig,
   return buffer + entry.length;
 }
 
-FMT_ZMIJ_INLINE auto write_float_simd(char*, const dec_digits<64>&, int, bool,
-                                      bool, int, const data&) noexcept
-    -> char* {
+FMT_INLINE auto write_float_simd(char*, const dec_digits<64>&, int, bool, bool,
+                                 int, const data&) noexcept -> char* {
   return nullptr;
 }
 
 // Writes zero in fixed notation, e.g. "0.000" (or "0" when precision is 0).
-FMT_ZMIJ_INLINE auto write_zero(char* buffer, int precision) noexcept -> char* {
+FMT_INLINE auto write_zero(char* buffer, int precision) noexcept -> char* {
   *buffer++ = '0';
   if (precision == 0) return buffer;
   *buffer = '.';
@@ -1053,7 +1049,7 @@ FMT_ZMIJ_INLINE auto write_zero(char* buffer, int precision) noexcept -> char* {
 
 // Writes the exponent as 'e', a sign and at least two digits (e.g. e+05).
 template <typename Float>
-FMT_ZMIJ_INLINE auto write_exp(char* buffer, int dec_exp) noexcept -> char* {
+FMT_INLINE auto write_exp(char* buffer, int dec_exp) noexcept -> char* {
   static_assert(float_traits<Float>::max_exponent10 < 1000, "");
   buffer = write2(buffer, 'e', dec_exp >= 0 ? '+' : '-');
   uint32_t abs_exp = dec_exp >= 0 ? uint32_t(dec_exp) : uint32_t(-dec_exp);
@@ -1073,10 +1069,10 @@ FMT_ZMIJ_INLINE auto write_exp(char* buffer, int dec_exp) noexcept -> char* {
 // (trailing zeros kept), from the top 16 BCD digits `digits` and low two digits
 // lo. dec_exp is the leading digit's exponent.
 template <typename Float>
-FMT_ZMIJ_INLINE auto write_scientific_digits(char* buffer,
-                                             dec_digits<64>::digits_type digits,
-                                             unsigned lo, int num_digits,
-                                             int dec_exp) noexcept -> char* {
+FMT_INLINE auto write_scientific_digits(char* buffer,
+                                        dec_digits<64>::digits_type digits,
+                                        unsigned lo, int num_digits,
+                                        int dec_exp) noexcept -> char* {
   memcpy(buffer + 1, &digits, 16);
   memcpy(buffer + 17, digits2(lo), 2);
   buffer[0] = buffer[1];
@@ -1096,8 +1092,8 @@ struct shortest_decimal {
 // representation, where bin_exp = raw_exp - exp_offset. The smallest normal may
 // be passed as irregular without affecting the result.
 template <typename Float, typename UInt>
-FMT_ZMIJ_INLINE auto to_decimal(UInt bin_sig, int64_t raw_exp, bool regular,
-                                const data& d) noexcept -> shortest_decimal {
+FMT_INLINE auto to_decimal(UInt bin_sig, int64_t raw_exp, bool regular,
+                           const data& d) noexcept -> shortest_decimal {
   using traits = float_traits<Float>;
   int64_t bin_exp = raw_exp - traits::exp_offset;
   constexpr int num_bits = std::numeric_limits<UInt>::digits;
@@ -1215,7 +1211,7 @@ struct scaled_value {
 
 // Scales bin_sig * 2**bin_exp by 10**-dec_exp, retaining the fractional part.
 template <typename Float>
-FMT_ZMIJ_INLINE auto scale(uint64_t bin_sig, int bin_exp, int dec_exp) noexcept
+FMT_INLINE auto scale(uint64_t bin_sig, int bin_exp, int dec_exp) noexcept
     -> scaled_value {
   constexpr int shift = 64 - float_traits<Float>::digits;
   int point_shift = shift - compute_exp_shift(bin_exp, dec_exp);
@@ -1226,7 +1222,7 @@ FMT_ZMIJ_INLINE auto scale(uint64_t bin_sig, int bin_exp, int dec_exp) noexcept
 }
 
 // Rounds a retained fixed-point value to nearest, ties to even.
-FMT_ZMIJ_INLINE auto round_even(scaled_value value) noexcept -> uint64_t {
+FMT_INLINE auto round_even(scaled_value value) noexcept -> uint64_t {
   constexpr uint64_t half = uint64_t(1) << 63;
   bool round_up = half < value.fraction ||
                   (value.fraction == half &&
@@ -1243,8 +1239,8 @@ struct precision_decimal {
 // Converts a binary FP number bin_sig * 2**bin_exp to a correctly rounded
 // decimal with `precision` significant digits.
 template <typename Float>
-FMT_ZMIJ_INLINE auto to_decimal(uint64_t bin_sig, int bin_exp,
-                                int precision) noexcept -> precision_decimal {
+FMT_INLINE auto to_decimal(uint64_t bin_sig, int bin_exp,
+                           int precision) noexcept -> precision_decimal {
   constexpr int num_sig_bits = float_traits<Float>::num_sig_bits;
   int dec_exp = compute_dec_exp(bin_exp + num_sig_bits) - (precision - 1);
   scaled_value scaled = scale<Float>(bin_sig, bin_exp, dec_exp);
