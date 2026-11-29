@@ -219,12 +219,6 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 #  define FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED 0
 #endif
 
-#if defined(__cpp_lib_is_constant_evaluated) && FMT_USE_CONSTEXPR
-#  define FMT_ZMIJ_CONSTEXPR20 constexpr
-#else
-#  define FMT_ZMIJ_CONSTEXPR20
-#endif
-
 #ifdef __x86_64__
 #  define FMT_ZMIJ_X86_64 1
 #else
@@ -387,7 +381,7 @@ inline auto byteswap(uint64_t x) noexcept -> uint64_t {
 #endif
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto clz(uint64_t x) noexcept -> int {
+inline FMT_CONSTEXPR20 auto clz(uint64_t x) noexcept -> int {
   assert(x != 0);
   if (!is_constant_evaluated()) {
 #if FMT_HAS_BUILTIN(__builtin_clzll) || FMT_ZMIJ_GNUC_BUILTINS
@@ -592,9 +586,9 @@ template <typename Float> struct float_traits : std::numeric_limits<Float> {
   static constexpr int big_limbs = (big_bits + 31) / 32;
   static constexpr int big_digits = big_bits * 30103 / 100000 + 2;
 
-  static FMT_ZMIJ_CONSTEXPR20 auto to_bits(Float value) noexcept -> sig_type {
+  static FMT_CONSTEXPR20 auto to_bits(Float value) noexcept -> sig_type {
 #if defined(__cpp_lib_bit_cast) && __cpp_lib_bit_cast >= 201806L
-    if (std::is_constant_evaluated()) {
+    if (is_constant_evaluated()) {
       if constexpr (sizeof(sig_type) == sizeof(Float))
         return std::bit_cast<sig_type>(value);
     }
@@ -731,8 +725,8 @@ inline FMT_CONSTEXPR auto compute_exp_shift(int bin_exp, int dec_exp) noexcept
 
 // Converts the nonzero finite binary value bin_sig * 2**bin_exp using yy.
 template <typename Float>
-inline FMT_ZMIJ_CONSTEXPR20 auto to_decimal(uint64_t bin_sig,
-                                            int bin_exp) noexcept -> dec_fp<> {
+inline FMT_CONSTEXPR20 auto to_decimal(uint64_t bin_sig, int bin_exp) noexcept
+    -> dec_fp<> {
   assert(bin_sig != 0);
   constexpr uint64_t implicit_bit = float_traits<Float>::implicit_bit;
   bool irregular = bin_sig == implicit_bit;
@@ -770,8 +764,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto to_decimal(uint64_t bin_sig,
   return {round_d0 || round_u0 ? dec_ten : dec_one, dec_exp, false};
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto copy_n(char* out, const char* in,
-                                        size_t count) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto copy_n(char* out, const char* in,
+                                   size_t count) noexcept -> char* {
   for (size_t i = 0; i < count; ++i) *out++ = *in++;
   return out;
 }
@@ -925,9 +919,8 @@ auto write_big(char* out, size_t n, Float value) noexcept -> size_t;
 // the first `n` chars, and 0 on allocation failure (only possible for long
 // double).
 template <typename Float>
-FMT_ZMIJ_CONSTEXPR20 auto write_big(char* out, size_t n, Float value,
-                                    int precision, format fmt) noexcept
-    -> size_t;
+FMT_CONSTEXPR20 auto write_big(char* out, size_t n, Float value, int precision,
+                               format fmt) noexcept -> size_t;
 template <>
 inline auto write_big(char* out, size_t n, float value, int precision,
                       format fmt) noexcept -> size_t {
@@ -976,11 +969,11 @@ struct writer {
   // Copies s[0..n), or n zeros if `s` is null, during constant evaluation.
   // Compares with `end` rather than subtracting: GCC rejects `end - out` when
   // `out` is a row of a 2D array.
-  FMT_ZMIJ_CONSTEXPR20 void put(const char* s, int n) noexcept {
+  FMT_CONSTEXPR20 void put(const char* s, int n) noexcept {
     for (int i = 0; i < n && out < end; ++i) *out++ = s ? s[i] : '0';
   }
   // Copies at most `end - out` chars of `s[0..n)`; `n` must be non-negative.
-  FMT_ZMIJ_INLINE FMT_ZMIJ_CONSTEXPR20 auto write(const char* s, int n) noexcept
+  FMT_ZMIJ_INLINE FMT_CONSTEXPR20 auto write(const char* s, int n) noexcept
       -> size_t {
     assert(n >= 0);
     if (zmij::detail::is_constant_evaluated()) {
@@ -993,8 +986,7 @@ struct writer {
     return count += size_t(n);
   }
   // Writes at most `end - out` copies of '0'; `n` must be non-negative.
-  FMT_ZMIJ_INLINE FMT_ZMIJ_CONSTEXPR20 auto write_zeros(int n) noexcept
-      -> size_t {
+  FMT_ZMIJ_INLINE FMT_CONSTEXPR20 auto write_zeros(int n) noexcept -> size_t {
     assert(n >= 0);
     if (zmij::detail::is_constant_evaluated()) {
       put(nullptr, n);
@@ -1010,10 +1002,10 @@ struct writer {
 // Emits the digit run digits[0..num_digits) with the decimal point placed per
 // lead_exp, in fixed or scientific notation. Fixed pads to decimal_places
 // fractional digits; scientific appends num_tail_zeros to the fraction.
-inline FMT_ZMIJ_CONSTEXPR20 auto write_number(writer& w, const char* digits,
-                                              int num_digits, int lead_exp,
-                                              bool fixed, int decimal_places,
-                                              int num_tail_zeros) noexcept
+inline FMT_CONSTEXPR20 auto write_number(writer& w, const char* digits,
+                                         int num_digits, int lead_exp,
+                                         bool fixed, int decimal_places,
+                                         int num_tail_zeros) noexcept
     -> size_t {
   if (!fixed) {
     // Emit scientific notation d.ddde±XX.
@@ -1052,9 +1044,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_number(writer& w, const char* digits,
 // evaluation, into `out`, truncating after `n` chars. Returns the total length
 // the result would need.
 template <typename Float>
-inline FMT_ZMIJ_CONSTEXPR20 auto write_constexpr(char* out, size_t n,
-                                                 Float value) noexcept
-    -> size_t {
+inline FMT_CONSTEXPR20 auto write_constexpr(char* out, size_t n,
+                                            Float value) noexcept -> size_t {
   using traits = float_traits<Float>;
   auto bits = traits::to_bits(value);
   auto raw_exp = int(traits::get_exp(bits));
@@ -1088,11 +1079,10 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_constexpr(char* out, size_t n,
                       num_digits - lead_exp - 1, 0);
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto write_big(writer& w, bigint num, int bin_exp,
-                                           int precision, char* digits,
-                                           int digits_size,
-                                           zmij::format fmt) noexcept
-    -> size_t {
+inline FMT_CONSTEXPR20 auto write_big(writer& w, bigint num, int bin_exp,
+                                      int precision, char* digits,
+                                      int digits_size,
+                                      zmij::format fmt) noexcept -> size_t {
   bool general = fmt == zmij::format::general;
   bool fixed = fmt == zmij::format::fixed;
   assert(precision >= general);
@@ -1174,9 +1164,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_big(writer& w, bigint num, int bin_exp,
 }
 
 template <typename Float>
-FMT_ZMIJ_CONSTEXPR20 auto write_big(char* out, size_t n, Float value,
-                                    int precision, format fmt) noexcept
-    -> size_t {
+FMT_CONSTEXPR20 auto write_big(char* out, size_t n, Float value, int precision,
+                               format fmt) noexcept -> size_t {
   using traits = float_traits<Float>;
   auto bits = traits::to_bits(value);
   auto bin_exp = traits::get_exp(bits);
@@ -1217,8 +1206,8 @@ FMT_ZMIJ_CONSTEXPR20 auto write_big(char* out, size_t n, Float value,
 }
 
 // Writes chars `a` and `b` to `out` and returns the position after them.
-FMT_ZMIJ_INLINE FMT_ZMIJ_CONSTEXPR20 auto write2(char* out, char a,
-                                                 char b) noexcept -> char* {
+FMT_ZMIJ_INLINE FMT_CONSTEXPR20 auto write2(char* out, char a, char b) noexcept
+    -> char* {
   if (zmij::detail::is_constant_evaluated()) {
     out[0] = a;
     out[1] = b;
@@ -1231,8 +1220,8 @@ FMT_ZMIJ_INLINE FMT_ZMIJ_CONSTEXPR20 auto write2(char* out, char a,
 }
 
 // Writes "inf"/"nan" with one 4-byte store, so the buffer must hold 4 bytes.
-inline FMT_ZMIJ_CONSTEXPR20 auto write_inf_nan(char* buffer,
-                                               bool is_nan) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write_inf_nan(char* buffer, bool is_nan) noexcept
+    -> char* {
   if (zmij::detail::is_constant_evaluated())
     return zmij::detail::copy_n(buffer, is_nan ? "nan" : "inf", 3);
   memcpy(buffer, is_nan ? "nan" : "inf", 4);
@@ -1240,8 +1229,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_inf_nan(char* buffer,
 }
 
 // Writes the binary exponent as 'p', a sign and at least one digit (e.g. p+3).
-inline FMT_ZMIJ_CONSTEXPR20 auto write_hex_exp(char* buffer,
-                                               int bin_exp) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write_hex_exp(char* buffer, int bin_exp) noexcept
+    -> char* {
   buffer = write2(buffer, 'p', bin_exp < 0 ? '-' : '+');
   unsigned abs_exp = unsigned(bin_exp < 0 ? -bin_exp : bin_exp);
   char digits[8];
@@ -1258,8 +1247,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_hex_exp(char* buffer,
 }
 
 template <typename Float, typename UInt>
-FMT_ZMIJ_INLINE FMT_ZMIJ_CONSTEXPR20 void normalize(UInt& bin_sig,
-                                                    int64_t& bin_exp) noexcept {
+FMT_ZMIJ_INLINE FMT_CONSTEXPR20 void normalize(UInt& bin_sig,
+                                               int64_t& bin_exp) noexcept {
   // clz counts from the top of its operand, so measure from that width.
   int lz, width;
   if (sizeof(UInt) > 8) {
@@ -1280,8 +1269,8 @@ FMT_ZMIJ_INLINE FMT_ZMIJ_CONSTEXPR20 void normalize(UInt& bin_sig,
 // its shortest form, e.g. -0x1.8p+1. If `prefix` is false the leading "0x" is
 // omitted (e.g. -1.8p+1).
 template <typename Float>
-FMT_ZMIJ_CONSTEXPR20 auto write_hex(char* buffer, Float value,
-                                    bool prefix = true) noexcept -> char* {
+FMT_CONSTEXPR20 auto write_hex(char* buffer, Float value,
+                               bool prefix = true) noexcept -> char* {
   using traits = float_traits<Float>;
   auto bits = traits::to_bits(value);
   auto bin_exp = traits::get_exp(bits);
@@ -1366,10 +1355,9 @@ constexpr auto clamp_end(char* out, size_t size, size_t n) noexcept -> char* {
 
 // Copies the result in [`buffer`, `end`) to `out`, truncating after `n` chars,
 // and returns the past-the-end pointer.
-inline FMT_ZMIJ_CONSTEXPR20 auto copy_clamped(char* out, size_t n,
-                                              const char* buffer,
-                                              const char* end) noexcept
-    -> char* {
+inline FMT_CONSTEXPR20 auto copy_clamped(char* out, size_t n,
+                                         const char* buffer,
+                                         const char* end) noexcept -> char* {
   size_t size = size_t(end - buffer);
   if (is_constant_evaluated()) return copy_n(out, buffer, size < n ? size : n);
   memcpy(out, buffer, size < n ? size : n);
@@ -1425,8 +1413,8 @@ template <> struct buffer_sizes<long_double> {
 ///
 /// Returns a pointer past the last character written; if the representation
 /// exceeds `n` characters, only the first `n` are written.
-inline FMT_ZMIJ_CONSTEXPR20 auto write(char* out, size_t n,
-                                       double value) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write(char* out, size_t n, double value) noexcept
+    -> char* {
   if (detail::is_constant_evaluated())
     return detail::clamp_end(out, detail::write_constexpr(out, n, value), n);
   char buffer[double_buffer_size];
@@ -1434,8 +1422,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write(char* out, size_t n,
   return detail::copy_clamped(out, n, buffer, detail::write(buffer, value));
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto write(char* out, size_t n,
-                                       float value) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write(char* out, size_t n, float value) noexcept
+    -> char* {
   if (detail::is_constant_evaluated())
     return detail::clamp_end(out, detail::write_constexpr(out, n, value), n);
   char buffer[float_buffer_size];
@@ -1455,10 +1443,8 @@ inline auto write(char* out, size_t n, long_double value) noexcept -> char* {
 /// Returns a pointer past the last character written; if the representation
 /// exceeds `n` characters, only the first `n` are written. The `long double`
 /// overload returns nullptr on allocation failure.
-inline FMT_ZMIJ_CONSTEXPR20 auto write_scientific(char* out, size_t n,
-                                                  double value,
-                                                  int precision) noexcept
-    -> char* {
+inline FMT_CONSTEXPR20 auto write_scientific(char* out, size_t n, double value,
+                                             int precision) noexcept -> char* {
   if (precision < 0) precision = 6;
   if (precision >= 18 || detail::is_constant_evaluated()) {
     auto size = detail::write_big(out, n, value, precision, format::scientific);
@@ -1471,10 +1457,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_scientific(char* out, size_t n,
       out, n, buffer, detail::write_scientific(buffer, value, precision + 1));
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto write_scientific(char* out, size_t n,
-                                                  float value,
-                                                  int precision) noexcept
-    -> char* {
+inline FMT_CONSTEXPR20 auto write_scientific(char* out, size_t n, float value,
+                                             int precision) noexcept -> char* {
   if (precision < 0) precision = 6;
   if (precision >= 18 || detail::is_constant_evaluated()) {
     auto size =
@@ -1506,10 +1490,8 @@ inline auto write_scientific(char* out, size_t n, long_double value,
 /// Returns a pointer past the last character written; if the representation
 /// exceeds `n` characters, only the first `n` are written. The `long double`
 /// overload returns nullptr on allocation failure.
-inline FMT_ZMIJ_CONSTEXPR20 auto write_general(char* out, size_t n,
-                                               double value,
-                                               int precision) noexcept
-    -> char* {
+inline FMT_CONSTEXPR20 auto write_general(char* out, size_t n, double value,
+                                          int precision) noexcept -> char* {
   if (precision <= 1) precision = precision < 0 ? 6 : 1;
   if (precision > 18 || detail::is_constant_evaluated()) {
     auto size = detail::write_big(out, n, value, precision, format::general);
@@ -1521,9 +1503,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_general(char* out, size_t n,
                               detail::write_general(buffer, value, precision));
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto write_general(char* out, size_t n, float value,
-                                               int precision) noexcept
-    -> char* {
+inline FMT_CONSTEXPR20 auto write_general(char* out, size_t n, float value,
+                                          int precision) noexcept -> char* {
   if (precision <= 1) precision = precision < 0 ? 6 : 1;
   if (precision > 18 || detail::is_constant_evaluated()) {
     auto size =
@@ -1553,8 +1534,8 @@ inline auto write_general(char* out, size_t n, long_double value,
 /// Returns a pointer past the last character written; if the representation
 /// exceeds `n` characters, only the first `n` are written. The `long double`
 /// overload returns nullptr on allocation failure.
-inline FMT_ZMIJ_CONSTEXPR20 auto write_fixed(char* out, size_t n, double value,
-                                             int precision) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write_fixed(char* out, size_t n, double value,
+                                        int precision) noexcept -> char* {
   if (precision < 0) precision = 6;
   if (precision > 18 || detail::is_constant_evaluated()) {
     auto size = detail::write_big(out, n, value, precision, format::fixed);
@@ -1566,8 +1547,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_fixed(char* out, size_t n, double value,
                               detail::write_fixed(buffer, value, precision));
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto write_fixed(char* out, size_t n, float value,
-                                             int precision) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write_fixed(char* out, size_t n, float value,
+                                        int precision) noexcept -> char* {
   if (precision < 0) precision = 6;
   if (precision > 18 || detail::is_constant_evaluated()) {
     auto size =
@@ -1594,15 +1575,15 @@ inline auto write_fixed(char* out, size_t n, long_double value,
 ///
 /// Returns a pointer past the last character written; if the representation
 /// exceeds `n` characters, only the first `n` are written.
-inline FMT_ZMIJ_CONSTEXPR20 auto write_hex(char* out, size_t n,
-                                           double value) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write_hex(char* out, size_t n,
+                                      double value) noexcept -> char* {
   char buffer[buffer_sizes<double>::hex];
   if (n >= sizeof(buffer)) return detail::write_hex(out, value);
   return detail::copy_clamped(out, n, buffer, detail::write_hex(buffer, value));
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto write_hex(char* out, size_t n,
-                                           float value) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write_hex(char* out, size_t n, float value) noexcept
+    -> char* {
   return write_hex(out, n, double(value));
 }
 
