@@ -2850,12 +2850,12 @@ inline auto bool_name<wchar_t>(bool value, locale_ref loc) -> std::wstring {
 
 #ifndef FMT_HEADER_ONLY
 FMT_BEGIN_EXPORT
-#if FMT_USE_LOCALE
+#  if FMT_USE_LOCALE
 extern template FMT_API auto bool_name_impl<char>(bool, locale_ref)
     -> std::string;
 extern template FMT_API auto bool_name_impl<wchar_t>(bool, locale_ref)
     -> std::wstring;
-#endif
+#  endif
 extern template FMT_API auto thousands_sep_impl<char>(locale_ref)
     -> thousands_sep_result<char>;
 extern template FMT_API auto thousands_sep_impl<wchar_t>(locale_ref)
