@@ -462,10 +462,8 @@ constexpr auto compile(S fmt) {
     constexpr int num_static_named_args =
         detail::count_static_named_args<Args...>();
     constexpr auto result = detail::compile_format_string <
-                            detail::type_list<Args...>,
-                   0, 0,
-                   num_static_named_args !=
-                       detail::count_named_args<Args...>() > (fmt);
+        detail::type_list<Args...>, 0, 0,
+        num_static_named_args != detail::count_named_args<Args...>()>(fmt);
     return result;
   }
 }

@@ -381,9 +381,8 @@ auto write_tm_str(OutputIt out, string_view sv, const std::locale& loc)
 template <typename Char>
 inline void do_write(buffer<Char>& buf, const std::tm& time,
                      const std::locale& loc, char format, char modifier) {
-  FMT_INDETERMINATE auto format_buf =
-      formatbuf<std::basic_streambuf<Char>>(buf);
-  FMT_INDETERMINATE auto os = std::basic_ostream<Char>(&format_buf);
+  FMT_INDETERMINATE formatbuf<std::basic_streambuf<Char>> format_buf(buf);
+  FMT_INDETERMINATE std::basic_ostream<Char> os(&format_buf);
   os.imbue(loc);
   const auto& facet = std::use_facet<std::time_put<Char>>(loc);
   auto end = facet.put(os, os, Char(' '), &time, format, modifier);
@@ -633,7 +632,7 @@ inline void write_digit2_separated(char* buf, unsigned a, unsigned b,
 
   constexpr size_t len = 8;
   if (is_big_endian()) {
-    char tmp[len];
+    FMT_INDETERMINATE char tmp[len];
     std::memcpy(tmp, &digits, len);
     std::reverse_copy(tmp, tmp + len, buf);
   } else {
@@ -1363,7 +1362,7 @@ class tm_writer {
       format_localized('X', ns == numeric_system::standard ? '\0' : 'E');
   }
   void on_us_date() {
-    char buf[8];
+    FMT_INDETERMINATE char buf[8];
     write_digit2_separated(buf, to_unsigned(tm_mon() + 1),
                            to_unsigned(tm_mday()),
                            to_unsigned(split_year_lower(tm_year())), '/');
@@ -1371,7 +1370,7 @@ class tm_writer {
   }
   void on_iso_date() {
     auto year = tm_year();
-    char buf[10];
+    FMT_INDETERMINATE char buf[10];
     size_t offset = 0;
     if (year >= 0 && year < 10000) {
       write2digits(buf, static_cast<size_t>(year / 100));
@@ -1513,7 +1512,7 @@ class tm_writer {
 
   void on_12_hour_time() {
     if (is_classic_) {
-      char buf[8];
+      FMT_INDETERMINATE char buf[8];
       write_digit2_separated(buf, to_unsigned(tm_hour12()),
                              to_unsigned(tm_min()), to_unsigned(tm_sec()), ':');
       out_ = copy<Char>(std::begin(buf), std::end(buf), out_);

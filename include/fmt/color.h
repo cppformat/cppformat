@@ -532,7 +532,7 @@ void print(text_style ts, format_string<T...> fmt, T&&... args) {
 
 inline void vprintln(FILE* f, text_style ts, string_view fmt,
                      format_args args) {
-  auto buf = memory_buffer();
+  FMT_INDETERMINATE auto buf = memory_buffer();
   detail::vformat_to(buf, ts, fmt, args);
   buf.push_back('\n');
   print(f, FMT_STRING("{}"), string_view(buf.begin(), buf.size()));
