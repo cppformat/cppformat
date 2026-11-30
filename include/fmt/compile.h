@@ -461,9 +461,11 @@ constexpr auto compile(S fmt) {
   } else {
     constexpr int num_static_named_args =
         detail::count_static_named_args<Args...>();
-    constexpr auto result = detail::compile_format_string<
-        detail::type_list<Args...>, 0, 0,
-        num_static_named_args != detail::count_named_args<Args...>()>(fmt);
+    constexpr auto result = detail::compile_format_string <
+                            detail::type_list<Args...>,
+                   0, 0,
+                   num_static_named_args !=
+                       detail::count_named_args<Args...>() > (fmt);
     return result;
   }
 }
@@ -539,7 +541,8 @@ template <typename OutputIt, typename S, typename... T,
 auto format_to_n(OutputIt out, size_t n, const S& fmt, T&&... args)
     -> format_to_n_result<OutputIt> {
   using traits = detail::fixed_buffer_traits;
-  FMT_INDETERMINATE auto buf = detail::iterator_buffer<OutputIt, char, traits>(out, n);
+  FMT_INDETERMINATE auto buf =
+      detail::iterator_buffer<OutputIt, char, traits>(out, n);
   fmt::format_to(appender(buf), fmt, std::forward<T>(args)...);
   return {buf.out(), buf.count()};
 }

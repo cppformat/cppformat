@@ -2875,7 +2875,8 @@ template <typename OutputIt, typename... T,
 auto vformat_to_n(OutputIt out, size_t n, string_view fmt, format_args args)
     -> format_to_n_result<OutputIt> {
   using traits = detail::fixed_buffer_traits;
-  FMT_INDETERMINATE auto buf = detail::iterator_buffer<OutputIt, char, traits>(out, n);
+  FMT_INDETERMINATE auto buf =
+      detail::iterator_buffer<OutputIt, char, traits>(out, n);
   detail::vformat_to(buf, fmt, args, {});
   return {buf.out(), buf.count()};
 }

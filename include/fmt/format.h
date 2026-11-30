@@ -1814,8 +1814,8 @@ template <typename OutputIt,
 #if FMT_CLANG_VERSION >= 307 && !FMT_ICC_VERSION
 __attribute__((no_sanitize("undefined")))
 #endif
-FMT_CONSTEXPR20 inline auto reserve(OutputIt it, size_t n) ->
-    typename OutputIt::value_type* {
+FMT_CONSTEXPR20 inline auto
+reserve(OutputIt it, size_t n) -> typename OutputIt::value_type* {
   auto& c = get_container(it);
   size_t size = c.size();
   c.resize(size + n);
@@ -4306,7 +4306,8 @@ class bigint {
   FMT_CONSTEXPR20 void square() {
     int num_bigits = static_cast<int>(bigits_.size());
     int num_result_bigits = 2 * num_bigits;
-    FMT_INDETERMINATE basic_memory_buffer<bigit, bigits_capacity> n(std::move(bigits_));
+    FMT_INDETERMINATE basic_memory_buffer<bigit, bigits_capacity> n(
+        std::move(bigits_));
     bigits_.resize(to_unsigned(num_result_bigits));
     auto sum = uint128_t();
     for (int bigit_index = 0; bigit_index < num_bigits; ++bigit_index) {
@@ -4376,8 +4377,9 @@ FMT_CONSTEXPR20 inline void format_dragon(basic_fp<uint128_t> value,
   FMT_INDETERMINATE bigint numerator;    // 2 * R in (FPP)^2.
   FMT_INDETERMINATE bigint denominator;  // 2 * S in (FPP)^2.
   // lower and upper are differences between value and corresponding boundaries.
-  FMT_INDETERMINATE bigint lower;             // (M^- in (FPP)^2).
-  FMT_INDETERMINATE bigint upper_store;       // upper's value if different from lower.
+  FMT_INDETERMINATE bigint lower;  // (M^- in (FPP)^2).
+  FMT_INDETERMINATE bigint
+      upper_store;          // upper's value if different from lower.
   bigint* upper = nullptr;  // (M^+ in (FPP)^2).
   // Shift numerator and denominator by an extra bit or two (if lower boundary
   // is closer) to make lower and upper integers. This eliminates multiplication

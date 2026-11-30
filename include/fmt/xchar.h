@@ -275,7 +275,8 @@ inline auto vformat_to_n(OutputIt out, size_t n, basic_string_view<Char> fmt,
                          basic_format_args<buffered_context<Char>> args)
     -> format_to_n_result<OutputIt> {
   using traits = detail::fixed_buffer_traits;
-  FMT_INDETERMINATE auto buf = detail::iterator_buffer<OutputIt, Char, traits>(out, n);
+  FMT_INDETERMINATE auto buf =
+      detail::iterator_buffer<OutputIt, Char, traits>(out, n);
   detail::vformat_to(buf, fmt, args);
   return {buf.out(), buf.count()};
 }

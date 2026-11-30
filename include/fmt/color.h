@@ -482,11 +482,13 @@ void vformat_to(buffer<Char>& buf, text_style ts, basic_string_view<Char> fmt,
     buf.append(emphasis.begin(), emphasis.end());
   }
   if (ts.has_foreground()) {
-    FMT_INDETERMINATE auto foreground = make_foreground_color<Char>(ts.get_foreground());
+    FMT_INDETERMINATE auto foreground =
+        make_foreground_color<Char>(ts.get_foreground());
     buf.append(foreground.begin(), foreground.end());
   }
   if (ts.has_background()) {
-    FMT_INDETERMINATE auto background = make_background_color<Char>(ts.get_background());
+    FMT_INDETERMINATE auto background =
+        make_background_color<Char>(ts.get_background());
     buf.append(background.begin(), background.end());
   }
   vformat_to(buf, fmt, args);
