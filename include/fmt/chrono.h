@@ -381,8 +381,8 @@ auto write_tm_str(OutputIt out, string_view sv, const std::locale& loc)
 template <typename Char>
 inline void do_write(buffer<Char>& buf, const std::tm& time,
                      const std::locale& loc, char format, char modifier) {
-  FMT_INDETERMINATE auto&& format_buf = formatbuf<std::basic_streambuf<Char>>(buf);
-  FMT_INDETERMINATE auto&& os = std::basic_ostream<Char>(&format_buf);
+  FMT_INDETERMINATE auto format_buf = formatbuf<std::basic_streambuf<Char>>(buf);
+  FMT_INDETERMINATE auto os = std::basic_ostream<Char>(&format_buf);
   os.imbue(loc);
   const auto& facet = std::use_facet<std::time_put<Char>>(loc);
   auto end = facet.put(os, os, Char(' '), &time, format, modifier);
@@ -402,7 +402,7 @@ template <typename Char, typename OutputIt,
           FMT_ENABLE_IF(std::is_same<Char, char>::value)>
 auto write(OutputIt out, const std::tm& time, const std::locale& loc,
            char format, char modifier = 0) -> OutputIt {
-  FMT_INDETERMINATE auto&& buf = basic_memory_buffer<Char>();
+  FMT_INDETERMINATE auto buf = basic_memory_buffer<Char>();
   do_write<char>(buf, time, loc, format, modifier);
   return write_encoded_tm_str(out, string_view(buf.data(), buf.size()), loc);
 }
