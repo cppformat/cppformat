@@ -2834,7 +2834,7 @@ FMT_CONSTEXPR auto format_decimal(OutputIt out, UInt value, int num_digits)
     return out;
   }
   // Buffer is large enough to hold all digits (digits10 + 1).
-  char buffer[digits10<UInt>() + 1];
+  FMT_INDETERMINATE char buffer[digits10<UInt>() + 1];
   if (is_constant_evaluated()) fill_n(buffer, sizeof(buffer), '\0');
   do_format_decimal(buffer, value, num_digits);
   return copy_noinline<Char>(buffer, buffer + num_digits, out);
@@ -2871,7 +2871,7 @@ FMT_CONSTEXPR inline auto format_base2e(int base_bits, OutputIt out, UInt value,
     return out;
   }
   // Make buffer large enough for any base.
-  char buffer[num_bits<UInt>()];
+  FMT_INDETERMINATE char buffer[num_bits<UInt>()];
   if (is_constant_evaluated()) fill_n(buffer, sizeof(buffer), '\0');
   format_base2e(base_bits, buffer, value, num_digits, upper);
   return detail::copy_noinline<Char>(buffer, buffer + num_digits, out);
@@ -3303,7 +3303,7 @@ template <typename Char, typename OutputIt>
 FMT_CONSTEXPR auto write_char(OutputIt out, Char value,
                               const format_specs& specs) -> OutputIt {
   bool is_debug = specs.type() == presentation_type::debug;
-  Char buf[12];
+  FMT_INDETERMINATE Char buf[12];
   auto* begin = buf;
   auto* end = begin;
   size_t size = 1;
@@ -3365,7 +3365,7 @@ template <typename Char> class digit_grouping {
   template <typename Out, typename C>
   auto apply(Out out, basic_string_view<C> digits) const -> Out {
     auto num_digits = static_cast<int>(digits.size());
-    auto separators = basic_memory_buffer<int>();
+    FMT_INDETERMINATE auto separators = basic_memory_buffer<int>();
     separators.push_back(0);
     auto state = initial_state();
     while (int i = next(state)) {
@@ -3427,7 +3427,7 @@ auto write_int(OutputIt out, UInt value, unsigned prefix,
     -> OutputIt {
   static_assert(std::is_same<uint64_or_128_t<UInt>, UInt>::value, "");
   int num_digits = 0;
-  auto buffer = memory_buffer();
+  FMT_INDETERMINATE auto buffer = memory_buffer();
   switch (specs.type()) {
   default: FMT_ASSERT(false, ""); FMT_FALLTHROUGH;
   case presentation_type::none:
@@ -3530,7 +3530,7 @@ FMT_CONSTEXPR FMT_INLINE auto write_int(OutputIt out, write_int_arg<T> arg,
   static_assert(std::is_same<T, uint32_or_64_or_128_t<T>>::value, "");
 
   constexpr size_t buffer_size = num_bits<T>();
-  char buffer[buffer_size];
+  FMT_INDETERMINATE char buffer[buffer_size];
   if (is_constant_evaluated()) fill_n(buffer, buffer_size, '\0');
   const char* begin = nullptr;
   const char* end = buffer + buffer_size;
@@ -3639,7 +3639,7 @@ FMT_CONSTEXPR auto write(OutputIt out, basic_string_view<Char> s,
   size_t size = !is_debug || specs.precision == 0 ? 0 : 1;
   for_each_codepoint(s, [&](uint32_t cp, string_view sv) {
     if (is_debug && needs_escape(cp)) {
-      counting_buffer<char> buf;
+      FMT_INDETERMINATE counting_buffer<char> buf;
       write_escaped_cp(basic_appender<char>(buf),
                        find_escape_result<char>{sv.begin(), sv.end(), cp});
       // We're reinterpreting bytes as display width. That's okay
@@ -3723,7 +3723,7 @@ FMT_CONSTEXPR auto write(OutputIt out, basic_string_view<Char> s,
 
   bool is_debug = specs.type() == presentation_type::debug;
   if (is_debug) {
-    auto buf = counting_buffer<Char>();
+    FMT_INDETERMINATE auto buf = counting_buffer<Char>();
     write_escaped_string(basic_appender<Char>(buf), s);
     size = buf.count();
   }
@@ -3856,7 +3856,7 @@ FMT_CONSTEXPR20 auto write_significand(OutputIt out, T significand,
     out = write_significand<Char>(out, significand, significand_size);
     return detail::fill_n(out, exponent, static_cast<Char>('0'));
   }
-  auto buffer = memory_buffer();
+  FMT_INDETERMINATE auto buffer = memory_buffer();
   write_significand<char>(appender(buffer), significand, significand_size);
   detail::fill_n(appender(buffer), exponent, '0');
   return grouping.apply(out, string_view(buffer.data(), buffer.size()));
@@ -3890,7 +3890,7 @@ inline auto write_significand(OutputIt out, UInt significand,
                               int significand_size, int integral_size,
                               Char decimal_point) -> OutputIt {
   // Buffer is large enough to hold digits (digits10 + 1) and a decimal point.
-  Char buffer[digits10<UInt>() + 2];
+  FMT_INDETERMINATE Char buffer[digits10<UInt>() + 2];
   auto end = write_significand(buffer, significand, significand_size,
                                integral_size, decimal_point);
   return detail::copy_noinline<Char>(buffer, end, out);
@@ -3917,7 +3917,7 @@ FMT_CONSTEXPR20 auto write_significand(OutputIt out, T significand,
     return write_significand(out, significand, significand_size, integral_size,
                              decimal_point);
   }
-  auto buffer = basic_memory_buffer<Char>();
+  FMT_INDETERMINATE auto buffer = basic_memory_buffer<Char>();
   write_significand(basic_appender<Char>(buffer), significand, significand_size,
                     integral_size, decimal_point);
   grouping.apply(
@@ -4306,7 +4306,7 @@ class bigint {
   FMT_CONSTEXPR20 void square() {
     int num_bigits = static_cast<int>(bigits_.size());
     int num_result_bigits = 2 * num_bigits;
-    basic_memory_buffer<bigit, bigits_capacity> n(std::move(bigits_));
+    FMT_INDETERMINATE basic_memory_buffer<bigit, bigits_capacity> n(std::move(bigits_));
     bigits_.resize(to_unsigned(num_result_bigits));
     auto sum = uint128_t();
     for (int bigit_index = 0; bigit_index < num_bigits; ++bigit_index) {
@@ -4373,11 +4373,11 @@ enum dragon {
 FMT_CONSTEXPR20 inline void format_dragon(basic_fp<uint128_t> value,
                                           unsigned flags, int num_digits,
                                           buffer<char>& buf, int& exp10) {
-  bigint numerator;    // 2 * R in (FPP)^2.
-  bigint denominator;  // 2 * S in (FPP)^2.
+  FMT_INDETERMINATE bigint numerator;    // 2 * R in (FPP)^2.
+  FMT_INDETERMINATE bigint denominator;  // 2 * S in (FPP)^2.
   // lower and upper are differences between value and corresponding boundaries.
-  bigint lower;             // (M^- in (FPP)^2).
-  bigint upper_store;       // upper's value if different from lower.
+  FMT_INDETERMINATE bigint lower;             // (M^- in (FPP)^2).
+  FMT_INDETERMINATE bigint upper_store;       // upper's value if different from lower.
   bigint* upper = nullptr;  // (M^+ in (FPP)^2).
   // Shift numerator and denominator by an extra bit or two (if lower boundary
   // is closer) to make lower and upper integers. This eliminates multiplication
@@ -4710,7 +4710,7 @@ FMT_CONSTEXPR20 auto write(OutputIt out, T value, format_specs specs,
     }
   }
 
-  memory_buffer buffer;
+  FMT_INDETERMINATE memory_buffer buffer;
   if (specs.type() == presentation_type::hexfloat) {
     if (s != sign::none) buffer.push_back(detail::getsign<char>(s));
     if (specs.align() == align::numeric) {
@@ -4776,7 +4776,7 @@ template <typename Char, typename OutputIt, typename T,
 FMT_CONSTEXPR20 auto write(OutputIt out, T value) -> OutputIt {
   if (is_constant_evaluated()) return write<Char>(out, value, format_specs());
   // zmij writes the sign, inf and nan as well and can store past the end.
-  char buf[zmij::double_buffer_size];
+  FMT_INDETERMINATE char buf[zmij::double_buffer_size];
   char* end = zmij::detail::write(buf, static_cast<fast_float_t<T>>(value));
   auto size = to_unsigned(end - buf);
   if (Char* ptr = to_pointer<Char>(out, size)) {
@@ -5093,7 +5093,7 @@ template <typename Char> class nested_format_specs {
         std::is_same<decltype(ctx.out()), basic_appender<Char>>::value,
         FormatContext,
         generic_context<basic_appender<Char>, Char, FormatContext>>;
-    auto buf = basic_memory_buffer<Char>();
+    FMT_INDETERMINATE auto buf = basic_memory_buffer<Char>();
     auto buffer_ctx =
         buffer_context(basic_appender<Char>(buf), ctx.args(), ctx.locale());
     f.write_body(buffer_ctx, static_cast<T&&>(values)...);
@@ -5560,7 +5560,7 @@ FMT_API void report_system_error(int error_code, const char* message) noexcept;
 
 inline auto vformat(locale_ref loc, string_view fmt, format_args args)
     -> std::string {
-  auto buf = memory_buffer();
+  FMT_INDETERMINATE auto buf = memory_buffer();
   detail::vformat_to(buf, fmt, args, loc);
   return {buf.data(), buf.size()};
 }
@@ -5591,7 +5591,7 @@ template <typename... T>
 FMT_NODISCARD FMT_INLINE auto formatted_size(locale_ref loc,
                                              format_string<T...> fmt,
                                              T&&... args) -> size_t {
-  auto buf = detail::counting_buffer<>();
+  FMT_INDETERMINATE auto buf = detail::counting_buffer<>();
   detail::vformat_to(buf, fmt.str, vargs<T...>{{args...}}, loc);
   return buf.count();
 }
@@ -5638,7 +5638,7 @@ template <typename T, FMT_ENABLE_IF(!std::is_integral<T>::value &&
                                     !detail::use_format_as<T>::value)>
 FMT_NODISCARD FMT_CONSTEXPR_STRING auto to_string(const T& value)
     -> std::string {
-  auto buffer = memory_buffer();
+  FMT_INDETERMINATE auto buffer = memory_buffer();
   detail::write<char>(appender(buffer), value);
   return {buffer.data(), buffer.size()};
 }

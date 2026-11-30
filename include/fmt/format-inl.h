@@ -1852,7 +1852,7 @@ FMT_FUNC void format_error_code(detail::buffer<char>& out, int error_code,
 
 FMT_FUNC void do_report_error(format_func func, int error_code,
                               const char* message) noexcept {
-  memory_buffer full_message;
+  FMT_INDETERMINATE memory_buffer full_message;
   func(full_message, error_code, message);
   // Don't use fwrite_all because the latter may throw.
   if (std::fwrite(full_message.data(), full_message.size(), 1, stderr) > 0)
@@ -2078,7 +2078,7 @@ FMT_FUNC void report_system_error(int error_code,
 FMT_FUNC auto vformat(string_view fmt, format_args args) -> std::string {
   // Don't optimize the "{}" case to keep the binary size small and because it
   // can be better optimized in fmt::format anyway.
-  auto buffer = memory_buffer();
+  FMT_INDETERMINATE auto buffer = memory_buffer();
   detail::vformat_to(buffer, fmt, args);
   return to_string(buffer);
 }
@@ -2381,7 +2381,7 @@ FMT_FUNC bool write_console(int fd, string_view text) {
 // Print assuming legacy (non-Unicode) encoding.
 FMT_FUNC void vprint_mojibake(std::FILE* f, string_view fmt, format_args args,
                               bool newline) {
-  auto buffer = memory_buffer();
+  FMT_INDETERMINATE auto buffer = memory_buffer();
   detail::vformat_to(buffer, fmt, args);
   if (newline) buffer.push_back('\n');
   fwrite_all(buffer.data(), buffer.size(), f);
@@ -2401,7 +2401,7 @@ FMT_FUNC void print(std::FILE* f, string_view text) {
 }  // namespace detail
 
 FMT_FUNC void vprint_buffered(std::FILE* f, string_view fmt, format_args args) {
-  auto buffer = memory_buffer();
+  FMT_INDETERMINATE auto buffer = memory_buffer();
   detail::vformat_to(buffer, fmt, args);
   detail::print(f, {buffer.data(), buffer.size()});
 }
@@ -2414,7 +2414,7 @@ FMT_FUNC void vprint(std::FILE* f, string_view fmt, format_args args) {
 }
 
 FMT_FUNC void vprintln(std::FILE* f, string_view fmt, format_args args) {
-  auto buffer = memory_buffer();
+  FMT_INDETERMINATE auto buffer = memory_buffer();
   detail::vformat_to(buffer, fmt, args);
   buffer.push_back('\n');
   detail::print(f, {buffer.data(), buffer.size()});

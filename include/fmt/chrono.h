@@ -350,10 +350,10 @@ auto write_encoded_tm_str(OutputIt out, string_view in, const std::locale& loc)
 #endif
 
     using unit_t = codecvt_result<code_unit>;
-    unit_t unit;
+    FMT_INDETERMINATE unit_t unit;
     write_codecvt(unit, in, loc);
     // In UTF-8 is used one to four one-byte code units.
-    auto u =
+    FMT_INDETERMINATE auto u =
         to_utf8<code_unit, basic_memory_buffer<char, unit_t::max_size * 4>>();
     if (!u.convert({unit.buf, to_unsigned(unit.end - unit.buf)}))
       FMT_THROW(format_error("failed to format time"));
@@ -366,7 +366,7 @@ template <typename Char, typename OutputIt,
           FMT_ENABLE_IF(!std::is_same<Char, char>::value)>
 auto write_tm_str(OutputIt out, string_view sv, const std::locale& loc)
     -> OutputIt {
-  codecvt_result<Char> unit;
+  FMT_INDETERMINATE codecvt_result<Char> unit;
   write_codecvt(unit, sv, loc);
   return copy<Char>(unit.buf, unit.end, out);
 }
@@ -381,8 +381,8 @@ auto write_tm_str(OutputIt out, string_view sv, const std::locale& loc)
 template <typename Char>
 inline void do_write(buffer<Char>& buf, const std::tm& time,
                      const std::locale& loc, char format, char modifier) {
-  auto&& format_buf = formatbuf<std::basic_streambuf<Char>>(buf);
-  auto&& os = std::basic_ostream<Char>(&format_buf);
+  FMT_INDETERMINATE auto&& format_buf = formatbuf<std::basic_streambuf<Char>>(buf);
+  FMT_INDETERMINATE auto&& os = std::basic_ostream<Char>(&format_buf);
   os.imbue(loc);
   const auto& facet = std::use_facet<std::time_put<Char>>(loc);
   auto end = facet.put(os, os, Char(' '), &time, format, modifier);
@@ -402,7 +402,7 @@ template <typename Char, typename OutputIt,
           FMT_ENABLE_IF(std::is_same<Char, char>::value)>
 auto write(OutputIt out, const std::tm& time, const std::locale& loc,
            char format, char modifier = 0) -> OutputIt {
-  auto&& buf = basic_memory_buffer<Char>();
+  FMT_INDETERMINATE auto&& buf = basic_memory_buffer<Char>();
   do_write<char>(buf, time, loc, format, modifier);
   return write_encoded_tm_str(out, string_view(buf.data(), buf.size()), loc);
 }
@@ -1494,7 +1494,7 @@ class tm_writer {
       write2(tm_sec(), pad);
       if (subsecs_) {
         if (std::is_floating_point<typename Duration::rep>::value) {
-          auto buf = memory_buffer();
+          FMT_INDETERMINATE auto buf = memory_buffer();
           write_floating_seconds(buf, *subsecs_);
           if (buf.size() > 1) {
             // Remove the leading "0", write something like ".123".
@@ -1642,7 +1642,7 @@ template <typename OutputIt>
 auto copy_unit(string_view unit, OutputIt out, wchar_t) -> OutputIt {
   // This works when wchar_t is UTF-32 because units only contain characters
   // that have the same representation in UTF-16 and UTF-32.
-  utf8_to_utf16 u(unit);
+  FMT_INDETERMINATE utf8_to_utf16 u(unit);
   return copy<wchar_t>(u.c_str(), u.c_str() + u.size(), out);
 }
 
@@ -1821,7 +1821,7 @@ struct duration_formatter {
     if (ns == numeric_system::standard || !localized ||
         locale_writer<>::is_classic(locale)) {
       if (std::is_floating_point<abs_rep>::value) {
-        auto buf = memory_buffer();
+        FMT_INDETERMINATE auto buf = memory_buffer();
         write_floating_seconds(buf, std::chrono::duration<abs_rep, Period>(val),
                                precision);
         write_sign();
@@ -2129,7 +2129,7 @@ struct formatter<std::chrono::duration<Rep, Period>, Char> {
     auto begin = fmt_.begin(), end = fmt_.end();
     // As a possible future optimization, we could avoid extra copying if width
     // is not specified.
-    auto buf = basic_memory_buffer<Char>();
+    FMT_INDETERMINATE auto buf = basic_memory_buffer<Char>();
     auto out = basic_appender<Char>(buf);
     detail::handle_dynamic_spec(specs.dynamic_width(), specs.width, width_ref_,
                                 ctx);
@@ -2190,7 +2190,7 @@ template <typename Char> struct formatter<std::tm, Char> {
   auto do_format(const std::tm& tm, FormatContext& ctx,
                  const Duration* subsecs) const -> decltype(ctx.out()) {
     auto specs = specs_;
-    auto buf = basic_memory_buffer<Char>();
+    FMT_INDETERMINATE auto buf = basic_memory_buffer<Char>();
     auto out = basic_appender<Char>(buf);
     detail::handle_dynamic_spec(specs.dynamic_width(), specs.width, width_ref_,
                                 ctx);

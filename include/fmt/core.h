@@ -214,6 +214,20 @@
 #  define FMT_NODISCARD
 #endif
 
+// Opts a local variable out of the automatic initialization done for C++26
+// erroneous behavior and -ftrivial-auto-var-init.
+#ifdef FMT_INDETERMINATE
+// Use the provided definition
+#elif FMT_CPLUSPLUS > 202302L && FMT_HAS_CPP_ATTRIBUTE(indeterminate)
+#  define FMT_INDETERMINATE [[indeterminate]]
+#elif FMT_HAS_CPP_ATTRIBUTE(gnu::uninitialized)
+#  define FMT_INDETERMINATE [[gnu::uninitialized]]
+#elif FMT_HAS_CPP_ATTRIBUTE(clang::uninitialized)
+#  define FMT_INDETERMINATE [[clang::uninitialized]]
+#else
+#  define FMT_INDETERMINATE
+#endif
+
 #if FMT_GCC_VERSION || FMT_CLANG_VERSION
 #  define FMT_VISIBILITY(value) __attribute__((visibility(value)))
 #else
@@ -2861,7 +2875,7 @@ template <typename OutputIt, typename... T,
 auto vformat_to_n(OutputIt out, size_t n, string_view fmt, format_args args)
     -> format_to_n_result<OutputIt> {
   using traits = detail::fixed_buffer_traits;
-  auto buf = detail::iterator_buffer<OutputIt, char, traits>(out, n);
+  FMT_INDETERMINATE auto buf = detail::iterator_buffer<OutputIt, char, traits>(out, n);
   detail::vformat_to(buf, fmt, args, {});
   return {buf.out(), buf.count()};
 }
@@ -2908,7 +2922,7 @@ FMT_INLINE auto format_to(char (&out)[N], format_string<T...> fmt, T&&... args)
 template <typename... T>
 FMT_NODISCARD FMT_INLINE auto formatted_size(format_string<T...> fmt,
                                              T&&... args) -> size_t {
-  auto buf = detail::counting_buffer<>();
+  FMT_INDETERMINATE auto buf = detail::counting_buffer<>();
   detail::vformat_to(buf, fmt.str, vargs<T...>{{args...}}, {});
   return buf.count();
 }

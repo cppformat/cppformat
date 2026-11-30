@@ -591,7 +591,7 @@ template <typename Char>
 inline auto vsprintf(basic_string_view<Char> fmt,
                      typename vprintf_args<Char>::type args)
     -> std::basic_string<Char> {
-  auto buf = basic_memory_buffer<Char>();
+  FMT_INDETERMINATE auto buf = basic_memory_buffer<Char>();
   detail::vprintf(buf, fmt, args);
   return {buf.data(), buf.size()};
 }
@@ -617,7 +617,7 @@ FMT_DEPRECATED auto sprintf(basic_string_view<wchar_t> fmt, const T&... args)
 template <typename Char>
 auto vfprintf(std::FILE* f, basic_string_view<Char> fmt,
               typename vprintf_args<Char>::type args) -> int {
-  auto buf = basic_memory_buffer<Char>();
+  FMT_INDETERMINATE auto buf = basic_memory_buffer<Char>();
   detail::vprintf(buf, fmt, args);
   size_t size = buf.size();
   if (size > detail::to_unsigned(detail::max_value<int>())) return -1;
