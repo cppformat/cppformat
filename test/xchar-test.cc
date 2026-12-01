@@ -360,6 +360,24 @@ TEST(locale_test, format_bool) {
   EXPECT_EQ(fmt::format(wloc, L"{:5L}|{:*>5Ls}", true, false), L"yes  |***no");
 }
 
+struct non_ascii_bool_names : std::numpunct<char> {
+ protected:
+  std::string do_truename() const override { return "s\xc3\xad"; }
+  std::string do_falsename() const override { return "no"; }
+};
+
+TEST(locale_test, format_bool_other_char_types) {
+  auto loc = std::locale(std::locale::classic(), new numpunct<char>());
+  EXPECT_EQ(fmt::format(loc, u"{:L} {:L}", true, false), u"yes no");
+  EXPECT_EQ(fmt::format(loc, U"{:L} {:L}", true, false), U"yes no");
+
+  // Non-ASCII narrow names are not widened byte by byte.
+  loc = std::locale(std::locale::classic(), new non_ascii_bool_names());
+  EXPECT_EQ(fmt::format(loc, "{:L} {:L}", true, false), "s\xc3\xad no");
+  EXPECT_EQ(fmt::format(loc, u"{:L} {:L}", true, false), u"true no");
+  EXPECT_EQ(fmt::format(loc, U"{:L} {:L}", true, false), U"true no");
+}
+
 TEST(locale_test, localized_double) {
   auto loc = std::locale(std::locale(), new numpunct<char>());
   EXPECT_EQ(fmt::format(loc, "{:L}", 1.23), "1?23");

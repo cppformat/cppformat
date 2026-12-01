@@ -2837,10 +2837,21 @@ template <> inline auto decimal_point(locale_ref loc) -> wchar_t {
 template <typename Char>
 FMT_API auto bool_name_impl(bool value, locale_ref loc)
     -> std::basic_string<Char>;
+// Other character types get the narrow names only if they are ASCII because
+// there is no defined conversion for other bytes.
 template <typename Char>
 inline auto bool_name(bool value, locale_ref loc) -> std::basic_string<Char> {
   auto name = bool_name_impl<char>(value, loc);
+  for (char c : name) {
+    if (static_cast<unsigned char>(c) < 0x80) continue;
+    name = value ? "true" : "false";
+    break;
+  }
   return {name.begin(), name.end()};
+}
+template <>
+inline auto bool_name<char>(bool value, locale_ref loc) -> std::string {
+  return bool_name_impl<char>(value, loc);
 }
 template <>
 inline auto bool_name<wchar_t>(bool value, locale_ref loc) -> std::wstring {
