@@ -357,7 +357,7 @@ auto parse_header(const Char*& it, const Char* end, format_specs& specs,
       ++it;
       // Check for positional width argument like *1$
       if (it != end && *it >= '0' && *it <= '9') {
-        int width_index = parse_nonnegative_int(it, end, -1);
+        int width_index = parse_nonnegative_int(it, end, max_value<int>());
         if (it != end && *it == '$') {
           ++it;
           specs.width = static_cast<int>(
@@ -455,7 +455,7 @@ void vprintf(buffer<Char>& buf, basic_string_view<Char> format,
         ++it;
         // Check for positional precision argument like .*1$
         if (it != end && *it >= '0' && *it <= '9') {
-          int precision_index = parse_nonnegative_int(it, end, -1);
+          int precision_index = parse_nonnegative_int(it, end, max_value<int>());
           if (it != end && *it == '$') {
             ++it;
             specs.precision = static_cast<int>(
