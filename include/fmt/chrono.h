@@ -313,8 +313,8 @@ inline auto get_classic_locale() -> const std::locale& {
 }
 
 template <typename CodeUnit> struct codecvt_result {
-  static constexpr size_t max_size = 32;
-  CodeUnit buf[max_size];
+  static constexpr size_t inline_size = 32;
+  basic_memory_buffer<CodeUnit, inline_size> buf;
   CodeUnit* end;
 };
 
@@ -327,8 +327,9 @@ void write_codecvt(codecvt_result<CodeUnit>& out, string_view in,
   FMT_PRAGMA_CLANG(diagnostic pop)
   auto mb = std::mbstate_t();
   const char* from_next = nullptr;
-  auto result = f.in(mb, in.begin(), in.end(), from_next, std::begin(out.buf),
-                     std::end(out.buf), out.end);
+  out.buf.resize(in.size());
+  auto result = f.in(mb, in.begin(), in.end(), from_next, out.buf.data(),
+                     out.buf.data() + out.buf.size(), out.end);
   if (result != std::codecvt_base::ok)
     FMT_THROW(format_error("failed to format time"));
 }
@@ -354,8 +355,8 @@ auto write_encoded_tm_str(OutputIt out, string_view in, const std::locale& loc)
     write_codecvt(unit, in, loc);
     // In UTF-8 is used one to four one-byte code units.
     auto u =
-        to_utf8<code_unit, basic_memory_buffer<char, unit_t::max_size * 4>>();
-    if (!u.convert({unit.buf, to_unsigned(unit.end - unit.buf)}))
+        to_utf8<code_unit, basic_memory_buffer<char, unit_t::inline_size * 4>>();
+    if (!u.convert({unit.buf.data(), to_unsigned(unit.end - unit.buf.data())}))
       FMT_THROW(format_error("failed to format time"));
     return copy<char>(u.c_str(), u.c_str() + u.size(), out);
   }
@@ -368,7 +369,7 @@ auto write_tm_str(OutputIt out, string_view sv, const std::locale& loc)
     -> OutputIt {
   codecvt_result<Char> unit;
   write_codecvt(unit, sv, loc);
-  return copy<Char>(unit.buf, unit.end, out);
+  return copy<Char>(unit.buf.data(), unit.end, out);
 }
 
 template <typename Char, typename OutputIt,
