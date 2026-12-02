@@ -362,9 +362,11 @@ TEST(locale_test, format_bool) {
 
 struct non_ascii_bool_names : std::numpunct<char> {
  protected:
-  std::string do_truename() const override { return "s\xc3\xad"; }
+  std::string do_truename() const override;
   std::string do_falsename() const override { return "no"; }
 };
+
+std::string non_ascii_bool_names::do_truename() const { return "s\xc3\xad"; }
 
 TEST(locale_test, format_bool_other_char_types) {
   auto loc = std::locale(std::locale::classic(), new numpunct<char>());
