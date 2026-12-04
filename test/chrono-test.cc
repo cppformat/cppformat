@@ -914,12 +914,6 @@ TEST(chrono_test, timestamp_ratios) {
   }
 }
 
-TEST(chrono_test, timestamp_custom_period) {
-  using tick = std::chrono::duration<int, std::ratio<3, 2>>;
-  EXPECT_EQ(fmt::format("{:%S}", sys_time<tick>(tick(1))), "01.5");
-  EXPECT_EQ(fmt::format("{:%S}", sys_time<tick>(tick(-1))), "58.5");
-}
-
 TEST(chrono_test, timestamp_sub_seconds) {
   auto t1 = sys_time<std::chrono::duration<long long, std::ratio<1, 3>>>(
       std::chrono::duration<long long, std::ratio<1, 3>>(4));
@@ -928,6 +922,10 @@ TEST(chrono_test, timestamp_sub_seconds) {
   auto t2 = sys_time<std::chrono::duration<double, std::ratio<1, 3>>>(
       std::chrono::duration<double, std::ratio<1, 3>>(4));
   EXPECT_EQ(fmt::format("{:%S}", t2), "01.333333");
+
+  using tick = std::chrono::duration<int, std::ratio<3, 2>>;
+  EXPECT_EQ(fmt::format("{:%S}", sys_time<tick>(tick(1))), "01.5");
+  EXPECT_EQ(fmt::format("{:%S}", sys_time<tick>(tick(-1))), "58.5");
 
   auto t3 = sys_time<std::chrono::seconds>(std::chrono::seconds(2));
   EXPECT_EQ(fmt::format("{:%S}", t3), "02");
