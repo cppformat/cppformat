@@ -4826,10 +4826,9 @@ template <typename Char, typename OutputIt, typename T,
           FMT_ENABLE_IF(std::is_same<T, bool>::value)>
 FMT_CONSTEXPR auto write(OutputIt out, T value, const format_specs& specs = {},
                          locale_ref = {}) -> OutputIt {
-  return specs.type() != presentation_type::none &&
-                 specs.type() != presentation_type::string
-             ? write<Char>(out, value ? 1 : 0, specs, {})
-             : write_bytes<Char>(out, value ? "true" : "false", specs);
+  return check_bool_specs(specs)
+             ? write_bytes<Char>(out, value ? "true" : "false", specs)
+             : write<Char>(out, value ? 1 : 0, specs, {});
 }
 
 template <typename Char, typename OutputIt>

@@ -1505,6 +1505,20 @@ TEST(format_test, format_bool) {
   EXPECT_EQ(fmt::format("{:6s}", false), "false ");
   EXPECT_THROW_MSG((void)fmt::format(runtime("{:c}"), false), format_error,
                    "invalid format specifier");
+  EXPECT_THROW_MSG((void)fmt::format(runtime("{:08}"), true), format_error,
+                   "invalid format specifier");
+  EXPECT_THROW_MSG((void)fmt::format(runtime("{:08s}"), false), format_error,
+                   "invalid format specifier");
+  EXPECT_THROW_MSG((void)fmt::format(runtime("{:#}"), true), format_error,
+                   "invalid format specifier");
+  EXPECT_THROW_MSG((void)fmt::format(runtime("{:#s}"), true), format_error,
+                   "invalid format specifier");
+  EXPECT_EQ(fmt::format("{:08d}", true), "00000001");
+  EXPECT_EQ(fmt::format("{:#x}", true), "0x1");
+  auto parse_ctx = fmt::format_parse_context("08}");
+  auto f = fmt::formatter<bool>();
+  EXPECT_THROW_MSG(f.parse(parse_ctx), format_error,
+                   "invalid format specifier");
 }
 
 TEST(format_test, format_short) {

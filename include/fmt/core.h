@@ -1691,6 +1691,18 @@ FMT_CONSTEXPR inline auto check_char_specs(const format_specs& specs) -> bool {
   return true;
 }
 
+// Checks bool specs and returns true iff the presentation type is textual.
+// The zero flag and the alternate form only apply to integer presentation
+// types.
+FMT_CONSTEXPR inline auto check_bool_specs(const format_specs& specs) -> bool {
+  auto type = specs.type();
+  if (type != presentation_type::none && type != presentation_type::string)
+    return false;
+  if (specs.align() == align::numeric || specs.alt())
+    report_error("invalid format specifier");
+  return true;
+}
+
 // A base class for compile-time strings.
 struct compile_string {};
 
@@ -2394,6 +2406,7 @@ template <typename T, typename Char, type TYPE> struct native_formatter {
     if (ctx.begin() == ctx.end() || *ctx.begin() == '}') return ctx.begin();
     auto end = parse_format_specs(ctx.begin(), ctx.end(), specs_, ctx, TYPE);
     if FMT_CONSTEXPR20 (TYPE == type::char_type) check_char_specs(specs_);
+    if FMT_CONSTEXPR20 (TYPE == type::bool_type) check_bool_specs(specs_);
     return end;
   }
 
