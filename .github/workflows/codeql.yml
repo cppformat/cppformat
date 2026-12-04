@@ -28,6 +28,6 @@ jobs:
         cmake -B build -DFMT_DOC=OFF -DFMT_TEST=OFF
         cmake --build build --parallel
 
-    - uses: github/codeql-action/analyze@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+    - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         category: /language:c-cpp
