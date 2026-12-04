@@ -49,6 +49,9 @@ TEST(string_view_test, ctor) {
   EXPECT_STREQ(fmt::string_view("abc").data(), "abc");
   EXPECT_EQ(fmt::string_view("abc").size(), 3u);
 
+  FMT_CONSTEXPR auto sv = fmt::string_view("foo");
+  EXPECT_EQ(sv.size(), 3u);
+
   EXPECT_STREQ(fmt::string_view(std::string("defg")).data(), "defg");
   EXPECT_EQ(fmt::string_view(std::string("defg")).size(), 4u);
 }
@@ -98,13 +101,6 @@ TEST(string_view_test, compare) {
   check_op<std::greater>();
   check_op<std::greater_equal>();
 }
-
-#if FMT_USE_CONSTEXPR
-TEST(string_view_test, constexpr_from_c_string) {
-  constexpr auto sv = fmt::string_view("foo");
-  static_assert(sv.size() == 3, "");
-}
-#endif
 
 #if FMT_USE_CONSTEVAL
 TEST(string_view_test, from_constexpr_fixed_string) {
