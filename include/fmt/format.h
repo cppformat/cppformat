@@ -1645,9 +1645,6 @@ inline auto write_hex(char* out, size_t n, long_double value) noexcept
 }
 
 }  // namespace zmij
-FMT_END_NAMESPACE
-
-FMT_BEGIN_NAMESPACE
 
 template <typename Char, typename Traits, typename Allocator>
 struct is_contiguous<std::basic_string<Char, Traits, Allocator>>

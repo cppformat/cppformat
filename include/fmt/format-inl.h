@@ -1768,9 +1768,6 @@ auto write_hex(char* out, size_t n, Float value, int precision,
 
 }  // namespace detail
 }  // namespace zmij
-FMT_END_NAMESPACE
-
-FMT_BEGIN_NAMESPACE
 
 #ifndef FMT_CUSTOM_ASSERT_FAIL
 FMT_FUNC void assert_fail(const char* file, int line, const char* message) {
