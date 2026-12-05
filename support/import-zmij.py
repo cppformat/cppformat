@@ -251,6 +251,23 @@ def generate(zmij_dir):
     for name in fmt_macros:
         if re.search(r'define ZMIJ_' + name + r'\b', h + cc):
             sys.exit(f'ZMIJ_{name} is still defined')
+    # fmt's digits2 has the same table.
+    cc = sub(cc, '// Converts value in the range [0, 100) to a string. GCC '
+             'generates a bit better\n'
+             '// code when value is pointer-size '
+             '(https://www.godbolt.org/z/5fEPMT1cc).\n'
+             'inline auto digits2(size_t value) noexcept -> const char* {\n'
+             '  // Align data since unaligned access may be slower when '
+             'crossing a\n'
+             '  // hardware-specific boundary.\n'
+             '  alignas(2) static const char data[] =\n'
+             '      "0001020304050607080910111213141516171819"\n'
+             '      "2021222324252627282930313233343536373839"\n'
+             '      "4041424344454647484950515253545556575859"\n'
+             '      "6061626364656667686970717273747576777879"\n'
+             '      "8081828384858687888990919293949596979899";\n'
+             '  return &data[value * 2];\n'
+             '}\n', 'using fmt::detail::digits2;\n')
     # A header can't have explicit instantiation definitions.
     cc = cut(cc, 'template auto to_decimal(float value) noexcept '
              '-> dec_fp<>;\n', '#endif\n\n')
