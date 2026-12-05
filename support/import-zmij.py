@@ -29,6 +29,81 @@ fmt_macros = ['CPLUSPLUS', 'MSC_VERSION', 'CLANG_VERSION', 'HAS_BUILTIN',
               'HAS_CPP_ATTRIBUTE', 'USE_CONSTEXPR', 'CONSTEXPR', 'CONSTEXPR20',
               'USE_INT128', 'USE_FLOAT128', 'INLINE', 'OPTIMIZE_SIZE',
               'USE_IS_CONSTANT_EVALUATED']
+# zmij's uint128 and uint128_t, which are replaced with fmt's.
+zmij_uint128 = '''\
+struct uint128 {
+  uint64_t lo;
+  uint64_t hi;
+
+  uint128() = default;
+  constexpr uint128(uint64_t h, uint64_t l) noexcept : lo(l), hi(h) {}
+  constexpr uint128(uint64_t l) noexcept : lo(l), hi(0) {}
+
+  explicit constexpr operator uint64_t() const noexcept { return lo; }
+
+  constexpr auto operator+(uint128 rhs) const noexcept -> uint128 {
+    return {hi + rhs.hi + (lo + rhs.lo < lo), lo + rhs.lo};
+  }
+  constexpr auto operator-(uint128 rhs) const noexcept -> uint128 {
+    return {hi - rhs.hi - (lo - rhs.lo > lo), lo - rhs.lo};
+  }
+  constexpr auto operator%(uint32_t d) const noexcept -> uint64_t {
+    // (UINT64_MAX % d + 1) % d is 2**64 mod d, which fits in 32 bits.
+    return ((hi % d) * ((UINT64_MAX % d + 1) % d) + lo % d) % d;
+  }
+  constexpr auto operator&(uint128 rhs) const noexcept -> uint128 {
+    return {hi & rhs.hi, lo & rhs.lo};
+  }
+  constexpr auto operator|(uint128 rhs) const noexcept -> uint128 {
+    return {hi | rhs.hi, lo | rhs.lo};
+  }
+  constexpr auto operator^(uint128 rhs) const noexcept -> uint128 {
+    return {hi ^ rhs.hi, lo ^ rhs.lo};
+  }
+  constexpr auto operator<<(int s) const noexcept -> uint128 {
+    return s == 0    ? *this
+           : s < 64  ? uint128(hi << s | lo >> (64 - s), lo << s)
+           : s < 128 ? uint128(lo << (s - 64), 0)
+                     : uint128(0, 0);
+  }
+  constexpr auto operator>>(int s) const noexcept -> uint128 {
+    return s == 0    ? *this
+           : s < 64  ? uint128(hi >> s, lo >> s | hi << (64 - s))
+           : s < 128 ? uint128(0, hi >> (s - 64))
+                     : uint128(0, 0);
+  }
+
+  constexpr auto operator==(uint128 rhs) const noexcept -> bool {
+    return hi == rhs.hi && lo == rhs.lo;
+  }
+  constexpr auto operator!=(uint128 rhs) const noexcept -> bool {
+    return hi != rhs.hi || lo != rhs.lo;
+  }
+  constexpr auto operator<(uint128 rhs) const noexcept -> bool {
+    return hi != rhs.hi ? hi < rhs.hi : lo < rhs.lo;
+  }
+  constexpr auto operator>(uint128 rhs) const noexcept -> bool {
+    return rhs < *this;
+  }
+  constexpr auto operator<=(uint128 rhs) const noexcept -> bool {
+    return !(rhs < *this);
+  }
+  constexpr auto operator>=(uint128 rhs) const noexcept -> bool {
+    return !(*this < rhs);
+  }
+
+  auto operator++() noexcept -> uint128& {
+    if (++lo == 0) ++hi;
+    return *this;
+  }
+};
+
+#if ZMIJ_USE_INT128
+using uint128_t = __uint128_t;
+#else
+using uint128_t = uint128;
+#endif  // ZMIJ_USE_INT128
+'''
 
 
 def sub(text, old, new):
@@ -138,6 +213,9 @@ def generate(zmij_dir):
             '  for (; x > 0; x >>= 1) --n;\n'
             '  return n;\n'
             '}\n', 'using fmt::detail::clz;\n')
+    # fmt's uint128 has the same members and operators, and more that fmt uses.
+    h = sub(h, zmij_uint128,
+            'using fmt::detail::uint128;\nusing fmt::detail::uint128_t;\n')
     # Integer formatting.
     h = cut(h, '// Minimum buffer capacities for integer write functions.',
             '};\n\n')

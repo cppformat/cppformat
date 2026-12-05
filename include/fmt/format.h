@@ -229,6 +229,133 @@ FMT_CONSTEXPR20 inline auto clz(uint64_t x) -> int {
   return n;
 }
 
+// A class, not a struct: dragonbox::get_cached_power returns it and MSVC
+// mangles the class key.
+class uint128 {
+ public:
+  uint64_t lo;
+  uint64_t hi;
+
+  uint128() = default;
+  constexpr uint128(uint64_t h, uint64_t l) noexcept : lo(l), hi(h) {}
+  constexpr uint128(uint64_t l) noexcept : lo(l), hi(0) {}
+
+  template <typename T, FMT_ENABLE_IF(std::is_integral<T>::value)>
+  constexpr explicit operator T() const noexcept {
+    return static_cast<T>(lo);
+  }
+
+  friend constexpr auto operator==(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return lhs.hi == rhs.hi && lhs.lo == rhs.lo;
+  }
+  friend constexpr auto operator!=(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return !(lhs == rhs);
+  }
+  friend constexpr auto operator<(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return lhs.hi != rhs.hi ? lhs.hi < rhs.hi : lhs.lo < rhs.lo;
+  }
+  friend constexpr auto operator>(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return rhs < lhs;
+  }
+  friend constexpr auto operator<=(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return !(rhs < lhs);
+  }
+  friend constexpr auto operator>=(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return !(lhs < rhs);
+  }
+
+  friend constexpr auto operator~(uint128 n) noexcept -> uint128 {
+    return {~n.hi, ~n.lo};
+  }
+  friend constexpr auto operator&(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi & rhs.hi, lhs.lo & rhs.lo};
+  }
+  friend constexpr auto operator|(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi | rhs.hi, lhs.lo | rhs.lo};
+  }
+  friend constexpr auto operator^(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi ^ rhs.hi, lhs.lo ^ rhs.lo};
+  }
+  friend constexpr auto operator+(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi + rhs.hi + (lhs.lo + rhs.lo < lhs.lo), lhs.lo + rhs.lo};
+  }
+  friend constexpr auto operator-(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi - rhs.hi - (lhs.lo - rhs.lo > lhs.lo), lhs.lo - rhs.lo};
+  }
+  friend FMT_CONSTEXPR auto operator*(uint128 lhs, uint32_t rhs) noexcept
+      -> uint128 {
+    FMT_ASSERT(lhs.hi == 0, "");
+    uint64_t upper = (lhs.lo >> 32) * rhs;
+    uint64_t lower = (lhs.lo & ~uint32_t()) * rhs;
+    uint64_t new_lo = (upper << 32) + lower;
+    return {(upper >> 32) + (new_lo < lower ? 1 : 0), new_lo};
+  }
+  friend constexpr auto operator%(uint128 lhs, uint32_t d) noexcept
+      -> uint64_t {
+    // (UINT64_MAX % d + 1) % d is 2**64 mod d, which fits in 32 bits.
+    return ((lhs.hi % d) * ((UINT64_MAX % d + 1) % d) + lhs.lo % d) % d;
+  }
+
+  // Single expressions to be constexpr in C++11 for float_traits::implicit_bit.
+  constexpr auto operator<<(int s) const noexcept -> uint128 {
+    return s == 0    ? *this
+           : s < 64  ? uint128(hi << s | lo >> (64 - s), lo << s)
+           : s < 128 ? uint128(lo << (s - 64), 0)
+                     : uint128(0, 0);
+  }
+  constexpr auto operator>>(int s) const noexcept -> uint128 {
+    return s == 0    ? *this
+           : s < 64  ? uint128(hi >> s, lo >> s | hi << (64 - s))
+           : s < 128 ? uint128(0, hi >> (s - 64))
+                     : uint128(0, 0);
+  }
+
+  FMT_CONSTEXPR auto operator>>=(int s) noexcept -> uint128& {
+    return *this = *this >> s;
+  }
+  FMT_CONSTEXPR auto operator&=(uint128 n) noexcept -> uint128& {
+    return *this = *this & n;
+  }
+  FMT_CONSTEXPR auto operator+=(uint128 n) noexcept -> uint128& {
+    return *this = *this + n;
+  }
+  FMT_CONSTEXPR20 auto operator+=(uint64_t n) noexcept -> uint128& {
+    if (is_constant_evaluated()) {
+      lo += n;
+      hi += (lo < n ? 1 : 0);
+      return *this;
+    }
+#if FMT_HAS_BUILTIN(__builtin_addcll) && !defined(__ibmxl__)
+    ullong carry;
+    lo = __builtin_addcll(lo, n, 0, &carry);
+    hi += carry;
+#elif FMT_HAS_BUILTIN(__builtin_ia32_addcarryx_u64) && !defined(__ibmxl__)
+    ullong result;
+    auto carry = __builtin_ia32_addcarryx_u64(0, lo, n, &result);
+    lo = result;
+    hi += carry;
+#elif defined(_MSC_VER) && defined(_M_AMD64)
+    auto carry = _addcarry_u64(0, lo, n, &lo);
+    _addcarry_u64(carry, hi, 0, &hi);
+#else
+    lo += n;
+    hi += (lo < n ? 1 : 0);
+#endif
+    return *this;
+  }
+  FMT_CONSTEXPR auto operator++() noexcept -> uint128& {
+    if (++lo == 0) ++hi;
+    return *this;
+  }
+};
+
+using uint128_t = conditional_t<FMT_USE_INT128, native_uint128, uint128>;
+
 }  // namespace detail
 FMT_END_NAMESPACE
 
@@ -406,78 +533,8 @@ inline auto byteswap(uint64_t x) noexcept -> uint64_t {
 
 using fmt::detail::clz;
 
-struct uint128 {
-  uint64_t lo;
-  uint64_t hi;
-
-  uint128() = default;
-  constexpr uint128(uint64_t h, uint64_t l) noexcept : lo(l), hi(h) {}
-  constexpr uint128(uint64_t l) noexcept : lo(l), hi(0) {}
-
-  explicit constexpr operator uint64_t() const noexcept { return lo; }
-
-  constexpr auto operator+(uint128 rhs) const noexcept -> uint128 {
-    return {hi + rhs.hi + (lo + rhs.lo < lo), lo + rhs.lo};
-  }
-  constexpr auto operator-(uint128 rhs) const noexcept -> uint128 {
-    return {hi - rhs.hi - (lo - rhs.lo > lo), lo - rhs.lo};
-  }
-  constexpr auto operator%(uint32_t d) const noexcept -> uint64_t {
-    // (UINT64_MAX % d + 1) % d is 2**64 mod d, which fits in 32 bits.
-    return ((hi % d) * ((UINT64_MAX % d + 1) % d) + lo % d) % d;
-  }
-  constexpr auto operator&(uint128 rhs) const noexcept -> uint128 {
-    return {hi & rhs.hi, lo & rhs.lo};
-  }
-  constexpr auto operator|(uint128 rhs) const noexcept -> uint128 {
-    return {hi | rhs.hi, lo | rhs.lo};
-  }
-  constexpr auto operator^(uint128 rhs) const noexcept -> uint128 {
-    return {hi ^ rhs.hi, lo ^ rhs.lo};
-  }
-  constexpr auto operator<<(int s) const noexcept -> uint128 {
-    return s == 0    ? *this
-           : s < 64  ? uint128(hi << s | lo >> (64 - s), lo << s)
-           : s < 128 ? uint128(lo << (s - 64), 0)
-                     : uint128(0, 0);
-  }
-  constexpr auto operator>>(int s) const noexcept -> uint128 {
-    return s == 0    ? *this
-           : s < 64  ? uint128(hi >> s, lo >> s | hi << (64 - s))
-           : s < 128 ? uint128(0, hi >> (s - 64))
-                     : uint128(0, 0);
-  }
-
-  constexpr auto operator==(uint128 rhs) const noexcept -> bool {
-    return hi == rhs.hi && lo == rhs.lo;
-  }
-  constexpr auto operator!=(uint128 rhs) const noexcept -> bool {
-    return hi != rhs.hi || lo != rhs.lo;
-  }
-  constexpr auto operator<(uint128 rhs) const noexcept -> bool {
-    return hi != rhs.hi ? hi < rhs.hi : lo < rhs.lo;
-  }
-  constexpr auto operator>(uint128 rhs) const noexcept -> bool {
-    return rhs < *this;
-  }
-  constexpr auto operator<=(uint128 rhs) const noexcept -> bool {
-    return !(rhs < *this);
-  }
-  constexpr auto operator>=(uint128 rhs) const noexcept -> bool {
-    return !(*this < rhs);
-  }
-
-  auto operator++() noexcept -> uint128& {
-    if (++lo == 0) ++hi;
-    return *this;
-  }
-};
-
-#if FMT_USE_INT128
-using uint128_t = __uint128_t;
-#else
-using uint128_t = uint128;
-#endif  // FMT_USE_INT128
+using fmt::detail::uint128;
+using fmt::detail::uint128_t;
 
 // Computes 128-bit result of multiplication of two 64-bit unsigned integers.
 inline FMT_CONSTEXPR auto umul128(uint64_t x, uint64_t y) noexcept
@@ -1650,114 +1707,6 @@ inline auto is_big_endian() -> bool {
   return bit_cast<bytes>(1).data[0] == 0;
 #endif
 }
-
-class uint128 {
- private:
-  uint64_t lo_, hi_;
-
- public:
-  constexpr uint128(uint64_t hi, uint64_t lo) : lo_(lo), hi_(hi) {}
-  constexpr uint128(uint64_t value = 0) : lo_(value), hi_(0) {}
-
-  template <typename T, FMT_ENABLE_IF(std::is_integral<T>::value)>
-  constexpr explicit operator T() const {
-    return static_cast<T>(lo_);
-  }
-
-  friend constexpr auto operator==(const uint128& lhs, const uint128& rhs)
-      -> bool {
-    return lhs.hi_ == rhs.hi_ && lhs.lo_ == rhs.lo_;
-  }
-  friend constexpr auto operator!=(const uint128& lhs, const uint128& rhs)
-      -> bool {
-    return !(lhs == rhs);
-  }
-  friend constexpr auto operator>(const uint128& lhs, const uint128& rhs)
-      -> bool {
-    return lhs.hi_ != rhs.hi_ ? lhs.hi_ > rhs.hi_ : lhs.lo_ > rhs.lo_;
-  }
-  friend constexpr auto operator|(const uint128& lhs, const uint128& rhs)
-      -> uint128 {
-    return {lhs.hi_ | rhs.hi_, lhs.lo_ | rhs.lo_};
-  }
-  friend constexpr auto operator&(const uint128& lhs, const uint128& rhs)
-      -> uint128 {
-    return {lhs.hi_ & rhs.hi_, lhs.lo_ & rhs.lo_};
-  }
-  friend constexpr auto operator~(const uint128& n) -> uint128 {
-    return {~n.hi_, ~n.lo_};
-  }
-  friend FMT_CONSTEXPR auto operator+(const uint128& lhs, const uint128& rhs)
-      -> uint128 {
-    auto result = uint128(lhs);
-    result += rhs;
-    return result;
-  }
-  friend FMT_CONSTEXPR auto operator*(const uint128& lhs, uint32_t rhs)
-      -> uint128 {
-    FMT_ASSERT(lhs.hi_ == 0, "");
-    uint64_t hi = (lhs.lo_ >> 32) * rhs;
-    uint64_t lo = (lhs.lo_ & ~uint32_t()) * rhs;
-    uint64_t new_lo = (hi << 32) + lo;
-    return {(hi >> 32) + (new_lo < lo ? 1 : 0), new_lo};
-  }
-  friend constexpr auto operator-(const uint128& lhs, uint64_t rhs) -> uint128 {
-    return {lhs.hi_ - (lhs.lo_ < rhs ? 1 : 0), lhs.lo_ - rhs};
-  }
-  FMT_CONSTEXPR auto operator>>(int shift) const -> uint128 {
-    if (shift == 0) return *this;
-    if (shift == 64) return {0, hi_};
-    if (shift > 64) return uint128(0, hi_) >> (shift - 64);
-    return {hi_ >> shift, (hi_ << (64 - shift)) | (lo_ >> shift)};
-  }
-  FMT_CONSTEXPR auto operator<<(int shift) const -> uint128 {
-    if (shift == 0) return *this;
-    if (shift == 64) return {lo_, 0};
-    if (shift > 64) return uint128(lo_, 0) << (shift - 64);
-    return {hi_ << shift | (lo_ >> (64 - shift)), (lo_ << shift)};
-  }
-  FMT_CONSTEXPR auto operator>>=(int shift) -> uint128& {
-    return *this = *this >> shift;
-  }
-  FMT_CONSTEXPR void operator+=(uint128 n) {
-    uint64_t new_lo = lo_ + n.lo_;
-    uint64_t new_hi = hi_ + n.hi_ + (new_lo < lo_ ? 1 : 0);
-    FMT_ASSERT(new_hi >= hi_, "");
-    lo_ = new_lo;
-    hi_ = new_hi;
-  }
-  FMT_CONSTEXPR void operator&=(uint128 n) {
-    lo_ &= n.lo_;
-    hi_ &= n.hi_;
-  }
-
-  FMT_CONSTEXPR20 auto operator+=(uint64_t n) noexcept -> uint128& {
-    if (is_constant_evaluated()) {
-      lo_ += n;
-      hi_ += (lo_ < n ? 1 : 0);
-      return *this;
-    }
-#if FMT_HAS_BUILTIN(__builtin_addcll) && !defined(__ibmxl__)
-    ullong carry;
-    lo_ = __builtin_addcll(lo_, n, 0, &carry);
-    hi_ += carry;
-#elif FMT_HAS_BUILTIN(__builtin_ia32_addcarryx_u64) && !defined(__ibmxl__)
-    ullong result;
-    auto carry = __builtin_ia32_addcarryx_u64(0, lo_, n, &result);
-    lo_ = result;
-    hi_ += carry;
-#elif defined(_MSC_VER) && defined(_M_AMD64)
-    auto carry = _addcarry_u64(0, lo_, n, &lo_);
-    _addcarry_u64(carry, hi_, 0, &hi_);
-#else
-    lo_ += n;
-    hi_ += (lo_ < n ? 1 : 0);
-#endif
-    return *this;
-  }
-};
-
-using uint128_t = conditional_t<FMT_USE_INT128, native_uint128, uint128>;
 
 #ifdef UINTPTR_MAX
 using uintptr_t = ::uintptr_t;
