@@ -3011,9 +3011,12 @@ template <typename F> struct basic_fp {
     f = static_cast<F>(u & significand_mask);
     auto biased_e = static_cast<int>((u & exponent_mask<Float>()) >>
                                      num_float_significand_bits);
-    // The predecessor is closer if n is a normalized power of 2 (f == 0)
-    // other than the smallest normalized number (biased_e > 1).
-    auto is_predecessor_closer = f == 0 && biased_e > 1;
+    // The predecessor is closer if n is a normalized power of 2 (zero fraction
+    // bits) other than the smallest normalized number (biased_e > 1). x87's
+    // explicit integer bit is not a fraction bit.
+    auto fraction_mask =
+        has_implicit_bit<Float>() ? significand_mask : significand_mask >> 1;
+    auto is_predecessor_closer = (u & fraction_mask) == 0 && biased_e > 1;
     if (biased_e == 0)
       biased_e = 1;  // Subnormals use biased exponent 1 (min exponent).
     else if (has_implicit_bit<Float>())
