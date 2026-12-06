@@ -2907,12 +2907,6 @@ template <typename WChar, typename Buffer = memory_buffer> class to_utf8 {
   }
 };
 
-// An unsigned integer type that holds the bits of Float.
-template <typename Float>
-using carrier_uint_t =
-    conditional_t<sizeof(Float) <= 4, uint32_t,
-                  conditional_t<sizeof(Float) <= 8, uint64_t, uint128_t>>;
-
 // A decimal floating-point number significand * pow(10, exponent).
 template <typename T> struct decimal_fp {
   using significand_type = typename zmij::detail::float_traits<T>::sig_type;
@@ -2923,35 +2917,6 @@ template <typename T> struct decimal_fp {
 // Returns the shortest decimal representation of a finite x that round-trips,
 // without trailing zeros.
 template <typename T> FMT_API auto to_decimal(T x) noexcept -> decimal_fp<T>;
-
-// Returns true iff Float has the implicit bit which is not stored.
-template <typename Float> constexpr auto has_implicit_bit() -> bool {
-  // An 80-bit FP number has a 64-bit significand an no implicit bit.
-  return std::numeric_limits<Float>::digits != 64;
-}
-
-// Returns the number of significand bits stored in Float. The implicit bit is
-// not counted since it is not stored.
-template <typename Float> constexpr auto num_significand_bits() -> int {
-  // std::numeric_limits may not support __float128.
-  return is_float128<Float>() ? 112
-                              : (std::numeric_limits<Float>::digits -
-                                 (has_implicit_bit<Float>() ? 1 : 0));
-}
-
-template <typename Float> constexpr auto exponent_bias() -> int {
-  // std::numeric_limits may not support __float128.
-  return is_float128<Float>() ? 16383
-                              : std::numeric_limits<Float>::max_exponent - 1;
-}
-
-// An exponent field with all bits set is 2 * bias + 1.
-template <typename Float>
-constexpr auto exponent_mask() -> carrier_uint_t<Float> {
-  return carrier_uint_t<Float>(
-             static_cast<unsigned>(2 * exponent_bias<Float>() + 1))
-         << num_significand_bits<Float>();
-}
 
 FMT_CONSTEXPR inline auto compute_exp_size(int exp) -> int {
   auto prefix_size = 2;  // sign + 'e'
@@ -3000,29 +2965,19 @@ template <typename F> struct basic_fp {
   // Assigns n to this and return true iff predecessor is closer than successor.
   template <typename Float, FMT_ENABLE_IF(!is_double_double<Float>::value)>
   FMT_CONSTEXPR auto assign(Float n) -> bool {
-    static_assert(std::numeric_limits<Float>::digits <= 113, "unsupported FP");
-    // Assume Float is in the format [sign][exponent][significand].
-    using carrier_uint = carrier_uint_t<Float>;
-    const auto num_float_significand_bits =
-        detail::num_significand_bits<Float>();
-    const auto implicit_bit = carrier_uint(1) << num_float_significand_bits;
-    const auto significand_mask = implicit_bit - 1;
-    auto u = bit_cast<carrier_uint>(n);
-    f = static_cast<F>(u & significand_mask);
-    auto biased_e = static_cast<int>((u & exponent_mask<Float>()) >>
-                                     num_float_significand_bits);
-    // The predecessor is closer if n is a normalized power of 2 (zero fraction
-    // bits) other than the smallest normalized number (biased_e > 1). x87's
-    // explicit integer bit is not a fraction bit.
-    auto fraction_mask =
-        has_implicit_bit<Float>() ? significand_mask : significand_mask >> 1;
-    auto is_predecessor_closer = (u & fraction_mask) == 0 && biased_e > 1;
+    using traits = zmij::detail::float_traits<Float>;
+    auto bits = traits::to_bits(n);
+    f = static_cast<F>(traits::get_sig(bits));
+    auto biased_e = static_cast<int>(traits::get_exp(bits));
+    // The predecessor is closer if n is a normalized power of 2 (f == 0)
+    // other than the smallest normalized number (biased_e > 1). get_sig
+    // excludes x87's explicit integer bit.
+    auto is_predecessor_closer = f == 0 && biased_e > 1;
     if (biased_e == 0)
       biased_e = 1;  // Subnormals use biased exponent 1 (min exponent).
-    else if (has_implicit_bit<Float>())
-      f += static_cast<F>(implicit_bit);
-    e = biased_e - exponent_bias<Float>() - num_float_significand_bits;
-    if (!has_implicit_bit<Float>()) ++e;
+    else
+      f += static_cast<F>(traits::implicit_bit);
+    e = biased_e - traits::exp_offset;
     return is_predecessor_closer;
   }
 
@@ -4456,20 +4411,15 @@ FMT_CONSTEXPR20 void format_hexfloat(Float value, format_specs specs,
   // simplify implementation.
   static_assert(!std::is_same<Float, float>::value, "");
 
-  // Assume Float is in the format [sign][exponent][significand].
-  using carrier_uint = carrier_uint_t<Float>;
-
-  const auto num_float_significand_bits = detail::num_significand_bits<Float>();
+  using traits = zmij::detail::float_traits<Float>;
+  using carrier_uint = typename traits::sig_type;
 
   basic_fp<carrier_uint> f(value);
-  f.e += num_float_significand_bits;
-  if (!has_implicit_bit<Float>()) --f.e;
+  f.e += traits::num_sig_bits;
   // Reset the exponent for zero to print it as 0x0p+0.
   if (f.f == 0) f.e = 0;
 
-  const auto num_fraction_bits =
-      num_float_significand_bits + (has_implicit_bit<Float>() ? 1 : 0);
-  const auto num_xdigits = (num_fraction_bits + 3) / 4;
+  const auto num_xdigits = (traits::digits + 3) / 4;
 
   const auto leading_shift = ((num_xdigits - 1) * 4);
   const auto leading_mask = carrier_uint(0xF) << leading_shift;
@@ -4484,10 +4434,10 @@ FMT_CONSTEXPR20 void format_hexfloat(Float value, format_specs specs,
     // Round half to even like printf.
     f.f += (inc >> 1) - 1 + ((f.f >> shift) & 1);
 
-    // Check long double overflow.
-    if (!has_implicit_bit<Float>()) {
-      const auto implicit_bit = carrier_uint(1) << num_float_significand_bits;
-      if ((f.f & implicit_bit) == implicit_bit) {
+    // Check x87 long double overflow past its explicit integer bit.
+    if (traits::digits == 64) {
+      const auto overflow_bit = carrier_uint(1) << traits::digits;
+      if ((f.f & overflow_bit) == overflow_bit) {
         f.f >>= 4;
         f.e += 4;
       }
@@ -4574,8 +4524,7 @@ FMT_CONSTEXPR20 auto format_float(Float value, int precision,
   unsigned dragon_flags = 0;
   if (!is_fast_float<Float>() || is_constant_evaluated()) {
     const auto inv_log2_10 = 0.3010299956639812;  // 1 / log2(10)
-    const auto f =
-        basic_fp<carrier_uint_t<decltype(converted_value)>>(converted_value);
+    const auto f = basic_fp<uint128_t>(converted_value);
     // Compute exp, an approximate power of 10, such that
     //   10^(exp - 1) <= value < 10^exp or 10^exp <= value < 10^(exp + 1).
     // This is based on log10(value) == log2(value) / log2(10) and approximation
