@@ -631,7 +631,7 @@ inline void write_digit2_separated(char* buf, unsigned a, unsigned b,
   digits |= 0x3030003030003030 | (usep << 16) | (usep << 40);
 
   constexpr size_t len = 8;
-  if (is_big_endian()) {
+  if (is_big_endian) {
     char tmp[len];
     std::memcpy(tmp, &digits, len);
     std::reverse_copy(tmp, tmp + len, buf);

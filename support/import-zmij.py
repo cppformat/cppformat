@@ -190,6 +190,14 @@ def generate(zmij_dir):
             '  return false;\n'
             '#endif\n'
             '}\n', 'using fmt::detail::is_constant_evaluated;\n')
+    # fmt's is_big_endian also checks __BIG_ENDIAN__ and doesn't assume
+    # little-endian when it can't tell.
+    h = sub(h, '#if defined(__BYTE_ORDER__) && '
+            '__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__\n'
+            'constexpr bool is_big_endian = true;\n'
+            '#else\n'
+            'constexpr bool is_big_endian = false;\n'
+            '#endif\n', 'using fmt::detail::is_big_endian;\n')
     # fmt's clz has the same implementation.
     h = sub(h, 'inline ZMIJ_CONSTEXPR20 auto clz(uint64_t x) noexcept -> int {\n'
             '  assert(x != 0);\n'

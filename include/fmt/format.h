@@ -364,6 +364,18 @@ struct float128 {};
 
 template <typename T> using is_float128 = std::is_same<T, float128>;
 
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__)
+constexpr bool is_big_endian = __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__;
+#elif defined(__BIG_ENDIAN__)
+constexpr bool is_big_endian = true;
+#elif defined(__LITTLE_ENDIAN__)  // IAR
+constexpr bool is_big_endian = !__LITTLE_ENDIAN__;
+#elif defined(_WIN32)
+constexpr bool is_big_endian = false;
+#else
+#  error "unable to detect byte order"
+#endif
+
 }  // namespace detail
 FMT_END_NAMESPACE
 
@@ -520,11 +532,7 @@ namespace detail {
 
 using fmt::detail::is_constant_evaluated;
 
-#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-constexpr bool is_big_endian = true;
-#else
-constexpr bool is_big_endian = false;
-#endif
+using fmt::detail::is_big_endian;
 
 inline auto byteswap(uint64_t x) noexcept -> uint64_t {
 #if FMT_HAS_BUILTIN(__builtin_bswap64) || FMT_ZMIJ_GNUC_BUILTINS
@@ -1694,21 +1702,6 @@ FMT_CONSTEXPR20 auto bit_cast(const From& from) -> To {
   return to;
 }
 
-inline auto is_big_endian() -> bool {
-#ifdef _WIN32
-  return false;
-#elif defined(__BIG_ENDIAN__)
-  return true;
-#elif defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__)
-  return __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__;
-#else
-  struct bytes {
-    char data[sizeof(int)];
-  };
-  return bit_cast<bytes>(1).data[0] == 0;
-#endif
-}
-
 #ifdef UINTPTR_MAX
 using uintptr_t = ::uintptr_t;
 #else
@@ -1737,7 +1730,7 @@ inline auto bit_cast(const From& from) -> To {
     unsigned short value[static_cast<unsigned>(size)];
   } data = bit_cast<data_t>(from);
   auto result = To();
-  if (is_big_endian()) {
+  if (is_big_endian) {
     for (int i = 0; i < size; ++i)
       result = (result << num_bits<unsigned short>()) | data.value[i];
   } else {
