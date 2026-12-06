@@ -89,6 +89,13 @@ distribution, use the following command:
 
     apt install libfmt-dev
 
+### openSUSE
+
+To install {fmt} on openSUSE or SUSE Linux Enterprise, use the following
+command:
+
+    zypper install fmt-devel
+
 ### Homebrew
 
 Install {fmt} on macOS using [Homebrew](https://brew.sh/):
