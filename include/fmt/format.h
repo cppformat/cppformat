@@ -176,13 +176,6 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 #  define FMT_USE_FLOAT128 0
 #endif
 
-// MSVC up to at least 19.37 miscompiles zmij's SSE2 code on 32-bit x86: the
-// upper half of _mm_set_epi64x of a computed 64-bit value comes out wrong.
-#if !defined(FMT_ZMIJ_USE_SSE) && defined(_M_IX86) && FMT_MSC_VERSION && \
-    !FMT_CLANG_VERSION
-#  define FMT_ZMIJ_USE_SSE 0
-#endif
-
 FMT_BEGIN_NAMESPACE
 namespace detail {
 
