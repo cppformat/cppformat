@@ -10,10 +10,11 @@
 // https://en.cppreference.com/w/cpp/preprocessor/replace#Predefined_macros
 static_assert(__cplusplus >= 201402L, "expect C++ 2014 for nvcc");
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include <cuda.h>
 #include <iostream>
+#include <iterator>
 
 extern auto make_message_cpp() -> std::string;
 extern auto make_message_cuda() -> std::string;
@@ -24,5 +25,8 @@ int main() {
 }
 
 auto make_message_cuda() -> std::string {
-  return fmt::format("nvcc compiler \t: __cplusplus == {}", __cplusplus);
+  fmt::memory_buffer buf;
+  fmt::format_to(std::back_inserter(buf), "nvcc compiler \t: __cplusplus == {}",
+                 __cplusplus);
+  return fmt::to_string(buf);
 }
