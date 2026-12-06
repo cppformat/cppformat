@@ -356,6 +356,14 @@ class uint128 {
 
 using uint128_t = conditional_t<FMT_USE_INT128, native_uint128, uint128>;
 
+#if FMT_USE_FLOAT128
+using float128 = __float128;
+#else
+struct float128 {};
+#endif
+
+template <typename T> using is_float128 = std::is_same<T, float128>;
+
 }  // namespace detail
 FMT_END_NAMESPACE
 
@@ -589,11 +597,7 @@ constexpr auto ilog2(int n) noexcept -> int {
   return n > 1 ? 1 + ilog2(n >> 1) : 0;
 }
 
-#if FMT_USE_FLOAT128
-template <typename T> struct is_float128 : std::is_same<T, __float128> {};
-#else
-template <typename T> struct is_float128 : std::false_type {};
-#endif
+using fmt::detail::is_float128;
 
 template <typename Float> struct float_traits : std::numeric_limits<Float> {
   // std::numeric_limits doesn't describe __float128, which is IEEE binary128.
@@ -2153,14 +2157,6 @@ using is_integer =
     bool_constant<is_integral<T>::value && !std::is_same<T, bool>::value &&
                   !std::is_same<T, char>::value &&
                   !std::is_same<T, wchar_t>::value>;
-
-#if FMT_USE_FLOAT128
-using float128 = __float128;
-#else
-struct float128 {};
-#endif
-
-template <typename T> using is_float128 = std::is_same<T, float128>;
 
 template <typename T> struct is_floating_point : std::is_floating_point<T> {};
 template <> struct is_floating_point<float128> : std::true_type {};

@@ -218,6 +218,13 @@ def generate(zmij_dir):
     # fmt's uint128 has the same members and operators, and more that fmt uses.
     h = sub(h, zmij_uint128,
             'using fmt::detail::uint128;\nusing fmt::detail::uint128_t;\n')
+    # fmt's is_float128 is the same trait.
+    h = sub(h, '#if ZMIJ_USE_FLOAT128\n'
+            'template <typename T> struct is_float128 : '
+            'std::is_same<T, __float128> {};\n'
+            '#else\n'
+            'template <typename T> struct is_float128 : std::false_type {};\n'
+            '#endif\n', 'using fmt::detail::is_float128;\n')
     # Integer formatting.
     h = cut(h, '// Minimum buffer capacities for integer write functions.',
             '};\n\n')
