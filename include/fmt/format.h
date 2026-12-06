@@ -1718,8 +1718,8 @@ template <> constexpr auto num_bits<native_int128>() -> int { return 128; }
 template <> constexpr auto num_bits<native_uint128>() -> int { return 128; }
 template <> constexpr auto num_bits<uint128>() -> int { return 128; }
 
-// A heterogeneous bit_cast used for converting 96-bit long double to uint128_t
-// and 128-bit pointers to uint128.
+// A heterogeneous bit_cast used for converting pointers to uint128_t on
+// systems without uintptr_t.
 template <typename To, typename From, FMT_ENABLE_IF(sizeof(To) > sizeof(From))>
 inline auto bit_cast(const From& from) -> To {
   constexpr auto size = static_cast<int>(sizeof(From) / sizeof(unsigned short));
@@ -2992,15 +2992,6 @@ using convert_float_result =
 template <typename T>
 constexpr auto convert_float(T value) -> convert_float_result<T> {
   return static_cast<convert_float_result<T>>(value);
-}
-
-template <bool C, typename T, typename F, FMT_ENABLE_IF(C)>
-auto select(T true_value, F) -> T {
-  return true_value;
-}
-template <bool C, typename T, typename F, FMT_ENABLE_IF(!C)>
-auto select(T, F false_value) -> F {
-  return false_value;
 }
 
 template <typename Char, typename OutputIt>
