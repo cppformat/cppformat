@@ -336,6 +336,22 @@ TEST(printf_test, string_precision) {
   EXPECT_EQ(fmt::sprintf("%.4s", test), "Hell");
 }
 
+TEST(printf_test, utf8_string_width_and_precision) {
+  const char* text = "\xc3\xa9";
+  for (auto value : {std::string(text), std::string("\xe4\xb8\xad")}) {
+    EXPECT_EQ(value, test_sprintf("%2s", value));
+    EXPECT_EQ(std::string(1, value[0]), test_sprintf("%.1s", value));
+    EXPECT_EQ(std::string("  ") + value[0], test_sprintf("%3.1s", value));
+    EXPECT_EQ(std::string(1, value[0]) + "  ", test_sprintf("%-3.1s", value));
+    EXPECT_EQ(test_sprintf("%.1s", value.c_str()),
+              test_sprintf("%.1s", fmt::string_view(value)));
+    EXPECT_EQ(value, test_sprintf("%2s", value.c_str()));
+  }
+  EXPECT_EQ(" \xc3\xa9", test_sprintf("%3s", text));
+  EXPECT_EQ("\xc3\xa9 ", test_sprintf("%-3s", std::string(text)));
+  EXPECT_EQ("", test_sprintf("%.0s", std::string(text)));
+}
+
 TEST(printf_test, ignore_precision_for_non_numeric_arg) {
   EXPECT_PRINTF("abc", "%.5s", "abc");
 }
