@@ -10,6 +10,7 @@
 #include <array>
 #include <iterator>
 #include <list>
+#include <map>
 #include <type_traits>
 #include <vector>
 
@@ -260,6 +261,11 @@ TEST(compile_test, format_range) {
   std::list<char> out;
   fmt::format_to(std::back_inserter(out), FMT_COMPILE("{:*>20}"), values);
   EXPECT_EQ("***********[1, 2, 3]", std::string(out.begin(), out.end()));
+
+  char buffer[100];
+  auto end = fmt::format_to(buffer, FMT_COMPILE("{}"),
+                            std::map<int, int>{{1, 2}, {3, 4}});
+  EXPECT_EQ("{1: 2, 3: 4}", std::string(buffer, end));
 }
 
 #  if FMT_USE_CONSTEVAL
