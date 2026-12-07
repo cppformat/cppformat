@@ -436,7 +436,7 @@ constexpr auto compile_format_string(S fmt) {
       }
     }
   } else if constexpr (str[POS] == '}') {
-    if constexpr (POS + 1 == str.size())
+    if constexpr (POS + 1 == str.size() || str[POS + 1] != '}')
       FMT_THROW(format_error("unmatched '}' in format string"));
     return parse_tail<Args, POS + 2, ID, DYNAMIC_NAMES>(make_text(str, POS, 1),
                                                         fmt);
