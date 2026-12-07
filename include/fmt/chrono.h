@@ -2225,11 +2225,11 @@ struct formatter<sys_time<Duration>, Char> : private formatter<std::tm, Char> {
   auto format(sys_time<Duration> val, FormatContext& ctx) const
       -> decltype(ctx.out()) {
     std::tm tm = gmtime(val);
+    detail::set_tm_zone(tm, detail::utc());
     using period = typename Duration::period;
     if FMT_CONSTEXPR20 (period::num == 1 && period::den == 1 &&
                         !std::is_floating_point<
                             typename Duration::rep>::value) {
-      detail::set_tm_zone(tm, detail::utc());
       return formatter<std::tm, Char>::format(tm, ctx);
     }
     Duration epoch = val.time_since_epoch();
