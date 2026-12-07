@@ -2702,6 +2702,38 @@ TEST(format_test, format_facet_empty_grouping) {
   EXPECT_EQ(fmt::format(loc, "{:L}", 1234567), "1234567");
 }
 
+TEST(format_test, format_facet_grouping_float) {
+  // Floating-point values are grouped with the facet's grouping like
+  // integers are.
+  auto loc = std::locale({}, new fmt::format_facet<std::locale>(","));
+  EXPECT_EQ(fmt::format(loc, "{:L}", 1234567.89), "1,234,567.89");
+  EXPECT_EQ(fmt::format(loc, "{:Lf}", 1234567.89), "1,234,567.890000");
+  EXPECT_EQ(fmt::format(loc, "{:.2Lf}", 1234567.89), "1,234,567.89");
+  EXPECT_EQ(fmt::format(loc, "{:015.2Lf}", 1234567.89), "0001,234,567.89");
+  EXPECT_EQ(fmt::format(loc, "{:015.2Lf}", -1234567.89), "-001,234,567.89");
+  EXPECT_EQ(fmt::format(loc, "{:Lf}", 12.5), "12.500000");
+}
+
+TEST(format_test, format_facet_custom_grouping_float) {
+  auto loc =
+      std::locale({}, new fmt::format_facet<std::locale>(",", {1, 2, 3}));
+  EXPECT_EQ(fmt::format(loc, "{:Lf}", 1234567.89), "1,234,56,7.890000");
+}
+
+TEST(format_test, format_facet_empty_grouping_float) {
+  // Empty grouping means no grouping as in std::numpunct.
+  auto loc = std::locale({}, new fmt::format_facet<std::locale>(",", ""));
+  EXPECT_EQ(fmt::format(loc, "{:L}", 1234567.89), "1234567.89");
+}
+
+TEST(format_test, format_facet_multibyte_separator_float) {
+  // A multi-byte separator cannot be represented in thousands_sep_result,
+  // so floating-point values fall back to numpunct grouping (none here).
+  auto loc =
+      std::locale({}, new fmt::format_facet<std::locale>("\xe2\x80\x99"));
+  EXPECT_EQ(fmt::format(loc, "{:L}", 1234567.89), "1234567.89");
+}
+
 TEST(format_test, format_named_arg_with_locale) {
   EXPECT_EQ(fmt::format(std::locale(), "{answer}", fmt::arg("answer", 42)),
             "42");

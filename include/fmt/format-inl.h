@@ -1869,6 +1869,23 @@ inline void fwrite_all(const void* ptr, size_t count, FILE* stream) {
 template <typename Char>
 FMT_FUNC auto thousands_sep_impl(locale_ref loc) -> thousands_sep_result<Char> {
   auto locale = loc.get<detail::locale>();  // Workaround a gcc 14 bug (#4876).
+#if FMT_USE_LOCALE
+  // A format_facet carries its locale's grouping (see write_loc); prefer it
+  // over numpunct so that floating-point values are grouped like integers.
+  // The separator can be multi-byte (e.g. U+2019) which a single Char cannot
+  // hold, so fall back to numpunct in that case.
+  if (std::is_same<Char, char>::value) {
+    using facet = format_facet<std::locale>;
+    if (std::has_facet<facet>(locale)) {
+      auto& ff = use_facet<facet>(locale);
+      auto sep = ff.separator();
+      if (sep.size() <= 1) {
+        return {ff.grouping(),
+                sep.empty() ? Char() : static_cast<Char>(sep[0])};
+      }
+    }
+  }
+#endif
   auto&& facet = use_facet<numpunct<Char>>(locale);
   auto grouping = facet.grouping();
   auto thousands_sep = grouping.empty() ? Char() : facet.thousands_sep();

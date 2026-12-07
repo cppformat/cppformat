@@ -5148,6 +5148,11 @@ template <typename Locale> class format_facet : public Locale::facet {
       -> bool {
     return do_put(out, val, specs);
   }
+
+  // The grouping and separator this facet applies. Used for floating-point
+  // grouping which, unlike integers, is not formatted through do_put.
+  auto grouping() const -> const std::string& { return grouping_; }
+  auto separator() const -> const std::string& { return separator_; }
 };
 
 #define FMT_FORMAT_AS(Type, Base)                                   \
