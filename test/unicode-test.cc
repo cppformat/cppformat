@@ -46,3 +46,29 @@ TEST(unicode_test, legacy_locale) {
   EXPECT_THAT((std::vector<std::string>{"Дзень тыдня: пн", "Дзень тыдня: Пан"}),
               Contains(s));
 }
+
+// Belarusian "так" and "не" in CP1251.
+struct cp1251_bool_names : std::numpunct<char> {
+ protected:
+  std::string do_truename() const override;
+  std::string do_falsename() const override { return "\xed\xe5"; }
+};
+
+std::string cp1251_bool_names::do_truename() const { return "\xf2\xe0\xea"; }
+
+TEST(unicode_test, legacy_locale_bool) {
+  auto loc = get_locale("be_BY.CP1251", "Belarusian_Belarus.1251");
+  if (loc == std::locale::classic()) return;
+  loc = std::locale(loc, new cp1251_bool_names());
+
+  auto s = std::string();
+  try {
+    s = fmt::format(loc, "{:L} {:L} {:4L}|", true, false, false);
+  } catch (const fmt::format_error& e) {
+    // Formatting can fail due to an unsupported encoding but the names must
+    // not be copied as is.
+    fmt::print("Format error: {}\n", e.what());
+    return;
+  }
+  EXPECT_EQ(s, "так не не  |");
+}

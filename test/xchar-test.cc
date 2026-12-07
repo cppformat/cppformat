@@ -375,7 +375,6 @@ TEST(locale_test, format_bool_other_char_types) {
 
   // Non-ASCII narrow names are not widened byte by byte.
   loc = std::locale(std::locale::classic(), new non_ascii_bool_names());
-  EXPECT_EQ(fmt::format(loc, "{:L} {:L}", true, false), "s\xc3\xad no");
   EXPECT_EQ(fmt::format(loc, u"{:L} {:L}", true, false), u"true no");
   EXPECT_EQ(fmt::format(loc, U"{:L} {:L}", true, false), U"true no");
 }

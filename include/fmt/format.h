@@ -2834,6 +2834,12 @@ template <> inline auto decimal_point(locale_ref loc) -> wchar_t {
 }
 
 #if FMT_USE_LOCALE
+// Writes `in`, which is in the encoding of the locale, to `buf` converting it
+// to UTF-8 if the literal encoding is UTF-8 and the locale is not the classic
+// one (LWG 4090). Returns false if the conversion fails.
+FMT_API auto write_encoded(buffer<char>& buf, string_view in, locale_ref loc)
+    -> bool;
+
 template <typename Char>
 FMT_API auto bool_name_impl(bool value, locale_ref loc)
     -> std::basic_string<Char>;
@@ -2851,7 +2857,10 @@ inline auto bool_name(bool value, locale_ref loc) -> std::basic_string<Char> {
 }
 template <>
 inline auto bool_name<char>(bool value, locale_ref loc) -> std::string {
-  return bool_name_impl<char>(value, loc);
+  auto buf = memory_buffer();
+  if (!write_encoded(buf, bool_name_impl<char>(value, loc), loc))
+    FMT_THROW(format_error("failed to format bool"));
+  return {buf.data(), buf.size()};
 }
 template <>
 inline auto bool_name<wchar_t>(bool value, locale_ref loc) -> std::wstring {
