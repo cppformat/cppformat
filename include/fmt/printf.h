@@ -455,7 +455,8 @@ void vprintf(buffer<Char>& buf, basic_string_view<Char> format,
         ++it;
         // Check for positional precision argument like .*1$
         if (it != end && *it >= '0' && *it <= '9') {
-          int precision_index = parse_nonnegative_int(it, end, max_value<int>());
+          int precision_index =
+              parse_nonnegative_int(it, end, max_value<int>());
           if (it != end && *it == '$') {
             ++it;
             specs.precision = static_cast<int>(
