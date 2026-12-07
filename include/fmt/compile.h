@@ -539,16 +539,18 @@ template <typename OutputIt, typename S, typename... T,
 auto format_to_n(OutputIt out, size_t n, const S& fmt, T&&... args)
     -> format_to_n_result<OutputIt> {
   using traits = detail::fixed_buffer_traits;
-  auto buf = detail::iterator_buffer<OutputIt, char, traits>(out, n);
-  fmt::format_to(appender(buf), fmt, std::forward<T>(args)...);
+  using char_type = typename S::char_type;
+  auto buf = detail::iterator_buffer<OutputIt, char_type, traits>(out, n);
+  fmt::format_to(basic_appender<char_type>(buf), fmt, std::forward<T>(args)...);
   return {buf.out(), buf.count()};
 }
 
 template <typename S, typename... T,
           FMT_ENABLE_IF(is_compiled_string<S>::value)>
 FMT_CONSTEXPR20 auto formatted_size(const S& fmt, T&&... args) -> size_t {
-  auto buf = detail::counting_buffer<>();
-  fmt::format_to(appender(buf), fmt, std::forward<T>(args)...);
+  using char_type = typename S::char_type;
+  auto buf = detail::counting_buffer<char_type>();
+  fmt::format_to(basic_appender<char_type>(buf), fmt, std::forward<T>(args)...);
   return buf.count();
 }
 
