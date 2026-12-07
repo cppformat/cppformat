@@ -143,6 +143,8 @@ FMT_CONSTEXPR auto write_escaped_alternative(OutputIt out, const T& v,
   if constexpr (std::is_same_v<T, Char>) return write_escaped_char(out, v);
 
   formatter<std::remove_cv_t<T>, Char> underlying;
+  auto parse_ctx = parse_context<Char>({});
+  underlying.parse(parse_ctx);
   maybe_set_debug_format(underlying, true);
   ctx.advance_to(out);
   return underlying.format(v, ctx);
