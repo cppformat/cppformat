@@ -1927,8 +1927,8 @@ FMT_FUNC auto write_encoded(buffer<char>& buf, string_view in, locale_ref loc)
   code_unit* end = nullptr;
   auto mb = std::mbstate_t();
   const char* from_next = nullptr;
-  auto result = f.in(mb, in.begin(), in.end(), from_next, units,
-                     units + max_size, end);
+  auto result =
+      f.in(mb, in.begin(), in.end(), from_next, units, units + max_size, end);
   if (result != std::codecvt_base::ok) return false;
   // In UTF-8 is used one to four one-byte code units.
   auto u = to_utf8<code_unit, basic_memory_buffer<char, max_size * 4>>();
