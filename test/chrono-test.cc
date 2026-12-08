@@ -610,17 +610,20 @@ class long_time_put : public std::time_put<char> {
 
  protected:
   auto do_put(iter_type out, std::ios_base&, char, const std::tm*, char,
-              char) const -> iter_type override {
-    for (size_t i = 0; i < size_; ++i) *out++ = 'x';
-    return out;
-  }
+              char) const -> iter_type override;
 
  public:
   explicit long_time_put(size_t size) : size_(size) {}
 };
 
+auto long_time_put::do_put(iter_type out, std::ios_base&, char, const std::tm*,
+                           char, char) const -> iter_type {
+  for (size_t i = 0; i < size_; ++i) *out++ = 'x';
+  return out;
+}
+
 TEST(chrono_test, long_locale_time) {
-  for (size_t size : {0, 31, 32, 33, 64, 256}) {
+  for (size_t size : {0u, 31u, 32u, 33u, 64u, 256u}) {
     auto loc = std::locale(std::locale::classic(), new long_time_put(size));
     EXPECT_EQ(std::string(size, 'x'), fmt::format(loc, "{:L%c}", make_tm()));
   }
