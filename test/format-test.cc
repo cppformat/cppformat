@@ -1296,6 +1296,16 @@ TEST(format_test, precision) {
     // The predecessor of a power of 2 is closer than its successor.
     EXPECT_EQ(fmt::format("{}", std::ldexp(1.0L, -16367)),
               "1.10169395793497080013e-4927");
+
+    // A pseudo-denormal has the integer bit set with a zero exponent and
+    // equals the smallest normal number. The volatile read keeps the compiler
+    // from folding it into the canonical encoding.
+    volatile uint64_t integer_bit = uint64_t(1) << 63;
+    auto bits = integer_bit;
+    auto pseudo_denormal = 0.0L;
+    std::memcpy(&pseudo_denormal, &bits, sizeof(bits));
+    EXPECT_EQ(fmt::format("{}", pseudo_denormal),
+              "3.3621031431120935063e-4932");
   }
 
   EXPECT_EQ(fmt::format("{:#.0f}", 123.0), "123.");

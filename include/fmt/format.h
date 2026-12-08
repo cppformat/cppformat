@@ -667,7 +667,11 @@ template <typename Float> struct float_traits : std::numeric_limits<Float> {
     return bits & (implicit_bit - 1);
   }
   static constexpr auto get_exp(sig_type bits) noexcept -> int64_t {
-    return int64_t(uint64_t(bits >> exp_shift) & unsigned(exp_mask));
+    // Read an x87 pseudo-denormal (zero exponent, integer bit set) as exponent
+    // 1, which is how the FPU interprets it.
+    return int64_t(uint64_t(bits >> exp_shift) & unsigned(exp_mask)) |
+           int64_t(float_traits::digits == 64 &&
+                   (uint64_t(bits >> num_sig_bits) & (exp_mask << 1 | 1)) == 1);
   }
   static constexpr auto is_normal(int64_t bin_exp) noexcept -> bool {
     // Fold subnormal/zero (exp 0) and inf/nan (exp exp_mask) into one check.
