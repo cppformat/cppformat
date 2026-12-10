@@ -84,8 +84,9 @@ module;
 #if (defined(__ARM_NEON) && defined(__aarch64__)) || defined(_M_ARM64)
 #  include <arm_neon.h>
 #endif
-#if defined(__SSE2__) || defined(_M_AMD64) || \
-    (defined(_M_IX86_FP) && _M_IX86_FP == 2)
+#if !defined(_M_ARM64EC) && !defined(__arm64ec__) && \
+    (defined(__SSE2__) || defined(_M_AMD64) ||       \
+     (defined(_M_IX86_FP) && _M_IX86_FP == 2))
 #  include <smmintrin.h>
 #endif
 #if defined __APPLE__ || defined(__FreeBSD__)
