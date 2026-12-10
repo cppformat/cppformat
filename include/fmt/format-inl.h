@@ -600,19 +600,7 @@ inline auto count_trailing_nonzeros(uint64_t x) noexcept -> int {
   return int((size_t(70) - size_t(clz((x << 1) | 1))) / 8);
 }
 
-// Converts value in the range [0, 100) to a string. GCC generates a bit better
-// code when value is pointer-size (https://www.godbolt.org/z/5fEPMT1cc).
-inline auto digits2(size_t value) noexcept -> const char* {
-  // Align data since unaligned access may be slower when crossing a
-  // hardware-specific boundary.
-  alignas(2) static const char data[] =
-      "0001020304050607080910111213141516171819"
-      "2021222324252627282930313233343536373839"
-      "4041424344454647484950515253545556575859"
-      "6061626364656667686970717273747576777879"
-      "8081828384858687888990919293949596979899";
-  return &data[value * 2];
-}
+using fmt::detail::digits2;
 
 constexpr int div10k_exp = 40;
 constexpr uint32_t div10k_sig = uint32_t((1ull << div10k_exp) / 10000 + 1);
@@ -1780,9 +1768,6 @@ auto write_hex(char* out, size_t n, Float value, int precision,
 
 }  // namespace detail
 }  // namespace zmij
-FMT_END_NAMESPACE
-
-FMT_BEGIN_NAMESPACE
 
 #ifndef FMT_CUSTOM_ASSERT_FAIL
 FMT_FUNC void assert_fail(const char* file, int line, const char* message) {

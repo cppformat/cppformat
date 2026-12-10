@@ -622,6 +622,7 @@ struct formatter<
       detail::for_each2(formatters_, value,
                         detail::format_tuple_element<FormatContext>{
                             0, ctx, detail::string_literal<Char, ':', ' '>{}});
+      out = ctx.out();
       ++i;
     }
     basic_string_view<Char> close = detail::string_literal<Char, '}'>{};

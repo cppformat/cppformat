@@ -176,13 +176,6 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 #  define FMT_USE_FLOAT128 0
 #endif
 
-// MSVC up to at least 19.37 miscompiles zmij's SSE2 code on 32-bit x86: the
-// upper half of _mm_set_epi64x of a computed 64-bit value comes out wrong.
-#if !defined(FMT_ZMIJ_USE_SSE) && defined(_M_IX86) && FMT_MSC_VERSION && \
-    !FMT_CLANG_VERSION
-#  define FMT_ZMIJ_USE_SSE 0
-#endif
-
 FMT_BEGIN_NAMESPACE
 namespace detail {
 
@@ -228,6 +221,153 @@ FMT_CONSTEXPR20 inline auto clz(uint64_t x) -> int {
   for (; x != 0; x >>= 1) --n;
   return n;
 }
+
+// A class, not a struct: dragonbox::get_cached_power returns it and MSVC
+// mangles the class key.
+class uint128 {
+ public:
+  uint64_t lo;
+  uint64_t hi;
+
+  uint128() = default;
+  constexpr uint128(uint64_t h, uint64_t l) noexcept : lo(l), hi(h) {}
+  constexpr uint128(uint64_t l) noexcept : lo(l), hi(0) {}
+
+  template <typename T, FMT_ENABLE_IF(std::is_integral<T>::value)>
+  constexpr explicit operator T() const noexcept {
+    return static_cast<T>(lo);
+  }
+
+  friend constexpr auto operator==(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return lhs.hi == rhs.hi && lhs.lo == rhs.lo;
+  }
+  friend constexpr auto operator!=(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return !(lhs == rhs);
+  }
+  friend constexpr auto operator<(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return lhs.hi != rhs.hi ? lhs.hi < rhs.hi : lhs.lo < rhs.lo;
+  }
+  friend constexpr auto operator>(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return rhs < lhs;
+  }
+  friend constexpr auto operator<=(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return !(rhs < lhs);
+  }
+  friend constexpr auto operator>=(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return !(lhs < rhs);
+  }
+
+  friend constexpr auto operator~(uint128 n) noexcept -> uint128 {
+    return {~n.hi, ~n.lo};
+  }
+  friend constexpr auto operator&(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi & rhs.hi, lhs.lo & rhs.lo};
+  }
+  friend constexpr auto operator|(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi | rhs.hi, lhs.lo | rhs.lo};
+  }
+  friend constexpr auto operator^(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi ^ rhs.hi, lhs.lo ^ rhs.lo};
+  }
+  friend constexpr auto operator+(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi + rhs.hi + (lhs.lo + rhs.lo < lhs.lo), lhs.lo + rhs.lo};
+  }
+  friend constexpr auto operator-(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi - rhs.hi - (lhs.lo - rhs.lo > lhs.lo), lhs.lo - rhs.lo};
+  }
+  friend FMT_CONSTEXPR auto operator*(uint128 lhs, uint32_t rhs) noexcept
+      -> uint128 {
+    FMT_ASSERT(lhs.hi == 0, "");
+    uint64_t upper = (lhs.lo >> 32) * rhs;
+    uint64_t lower = (lhs.lo & ~uint32_t()) * rhs;
+    uint64_t new_lo = (upper << 32) + lower;
+    return {(upper >> 32) + (new_lo < lower ? 1 : 0), new_lo};
+  }
+  friend constexpr auto operator%(uint128 lhs, uint32_t d) noexcept
+      -> uint64_t {
+    // (UINT64_MAX % d + 1) % d is 2**64 mod d, which fits in 32 bits.
+    return ((lhs.hi % d) * ((UINT64_MAX % d + 1) % d) + lhs.lo % d) % d;
+  }
+
+  // Single expressions to be constexpr in C++11 for float_traits::implicit_bit.
+  constexpr auto operator<<(int s) const noexcept -> uint128 {
+    return s == 0    ? *this
+           : s < 64  ? uint128(hi << s | lo >> (64 - s), lo << s)
+           : s < 128 ? uint128(lo << (s - 64), 0)
+                     : uint128(0, 0);
+  }
+  constexpr auto operator>>(int s) const noexcept -> uint128 {
+    return s == 0    ? *this
+           : s < 64  ? uint128(hi >> s, lo >> s | hi << (64 - s))
+           : s < 128 ? uint128(0, hi >> (s - 64))
+                     : uint128(0, 0);
+  }
+
+  FMT_CONSTEXPR auto operator>>=(int s) noexcept -> uint128& {
+    return *this = *this >> s;
+  }
+  FMT_CONSTEXPR auto operator&=(uint128 n) noexcept -> uint128& {
+    return *this = *this & n;
+  }
+  FMT_CONSTEXPR auto operator+=(uint128 n) noexcept -> uint128& {
+    return *this = *this + n;
+  }
+  FMT_CONSTEXPR20 auto operator+=(uint64_t n) noexcept -> uint128& {
+    if (is_constant_evaluated()) {
+      lo += n;
+      hi += (lo < n ? 1 : 0);
+      return *this;
+    }
+#if FMT_HAS_BUILTIN(__builtin_addcll) && !defined(__ibmxl__)
+    ullong carry;
+    lo = __builtin_addcll(lo, n, 0, &carry);
+    hi += carry;
+#elif FMT_HAS_BUILTIN(__builtin_ia32_addcarryx_u64) && !defined(__ibmxl__)
+    ullong result;
+    auto carry = __builtin_ia32_addcarryx_u64(0, lo, n, &result);
+    lo = result;
+    hi += carry;
+#elif defined(_MSC_VER) && defined(_M_AMD64)
+    auto carry = _addcarry_u64(0, lo, n, &lo);
+    _addcarry_u64(carry, hi, 0, &hi);
+#else
+    lo += n;
+    hi += (lo < n ? 1 : 0);
+#endif
+    return *this;
+  }
+  FMT_CONSTEXPR auto operator++() noexcept -> uint128& {
+    if (++lo == 0) ++hi;
+    return *this;
+  }
+};
+
+using uint128_t = conditional_t<FMT_USE_INT128, native_uint128, uint128>;
+
+#if FMT_USE_FLOAT128
+using float128 = __float128;
+#else
+struct float128 {};
+#endif
+
+template <typename T> using is_float128 = std::is_same<T, float128>;
+
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__)
+constexpr bool is_big_endian = __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__;
+#elif defined(__BIG_ENDIAN__)
+constexpr bool is_big_endian = true;
+#elif defined(__LITTLE_ENDIAN__)  // IAR
+constexpr bool is_big_endian = !__LITTLE_ENDIAN__;
+#elif defined(_WIN32)
+constexpr bool is_big_endian = false;
+#else
+#  error "unable to detect byte order"
+#endif
 
 }  // namespace detail
 FMT_END_NAMESPACE
@@ -385,11 +525,7 @@ namespace detail {
 
 using fmt::detail::is_constant_evaluated;
 
-#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-constexpr bool is_big_endian = true;
-#else
-constexpr bool is_big_endian = false;
-#endif
+using fmt::detail::is_big_endian;
 
 inline auto byteswap(uint64_t x) noexcept -> uint64_t {
 #if FMT_HAS_BUILTIN(__builtin_bswap64) || FMT_ZMIJ_GNUC_BUILTINS
@@ -406,78 +542,8 @@ inline auto byteswap(uint64_t x) noexcept -> uint64_t {
 
 using fmt::detail::clz;
 
-struct uint128 {
-  uint64_t lo;
-  uint64_t hi;
-
-  uint128() = default;
-  constexpr uint128(uint64_t h, uint64_t l) noexcept : lo(l), hi(h) {}
-  constexpr uint128(uint64_t l) noexcept : lo(l), hi(0) {}
-
-  explicit constexpr operator uint64_t() const noexcept { return lo; }
-
-  constexpr auto operator+(uint128 rhs) const noexcept -> uint128 {
-    return {hi + rhs.hi + (lo + rhs.lo < lo), lo + rhs.lo};
-  }
-  constexpr auto operator-(uint128 rhs) const noexcept -> uint128 {
-    return {hi - rhs.hi - (lo - rhs.lo > lo), lo - rhs.lo};
-  }
-  constexpr auto operator%(uint32_t d) const noexcept -> uint64_t {
-    // (UINT64_MAX % d + 1) % d is 2**64 mod d, which fits in 32 bits.
-    return ((hi % d) * ((UINT64_MAX % d + 1) % d) + lo % d) % d;
-  }
-  constexpr auto operator&(uint128 rhs) const noexcept -> uint128 {
-    return {hi & rhs.hi, lo & rhs.lo};
-  }
-  constexpr auto operator|(uint128 rhs) const noexcept -> uint128 {
-    return {hi | rhs.hi, lo | rhs.lo};
-  }
-  constexpr auto operator^(uint128 rhs) const noexcept -> uint128 {
-    return {hi ^ rhs.hi, lo ^ rhs.lo};
-  }
-  constexpr auto operator<<(int s) const noexcept -> uint128 {
-    return s == 0    ? *this
-           : s < 64  ? uint128(hi << s | lo >> (64 - s), lo << s)
-           : s < 128 ? uint128(lo << (s - 64), 0)
-                     : uint128(0, 0);
-  }
-  constexpr auto operator>>(int s) const noexcept -> uint128 {
-    return s == 0    ? *this
-           : s < 64  ? uint128(hi >> s, lo >> s | hi << (64 - s))
-           : s < 128 ? uint128(0, hi >> (s - 64))
-                     : uint128(0, 0);
-  }
-
-  constexpr auto operator==(uint128 rhs) const noexcept -> bool {
-    return hi == rhs.hi && lo == rhs.lo;
-  }
-  constexpr auto operator!=(uint128 rhs) const noexcept -> bool {
-    return hi != rhs.hi || lo != rhs.lo;
-  }
-  constexpr auto operator<(uint128 rhs) const noexcept -> bool {
-    return hi != rhs.hi ? hi < rhs.hi : lo < rhs.lo;
-  }
-  constexpr auto operator>(uint128 rhs) const noexcept -> bool {
-    return rhs < *this;
-  }
-  constexpr auto operator<=(uint128 rhs) const noexcept -> bool {
-    return !(rhs < *this);
-  }
-  constexpr auto operator>=(uint128 rhs) const noexcept -> bool {
-    return !(*this < rhs);
-  }
-
-  auto operator++() noexcept -> uint128& {
-    if (++lo == 0) ++hi;
-    return *this;
-  }
-};
-
-#if FMT_USE_INT128
-using uint128_t = __uint128_t;
-#else
-using uint128_t = uint128;
-#endif  // FMT_USE_INT128
+using fmt::detail::uint128;
+using fmt::detail::uint128_t;
 
 // Computes 128-bit result of multiplication of two 64-bit unsigned integers.
 inline FMT_CONSTEXPR auto umul128(uint64_t x, uint64_t y) noexcept
@@ -532,11 +598,7 @@ constexpr auto ilog2(int n) noexcept -> int {
   return n > 1 ? 1 + ilog2(n >> 1) : 0;
 }
 
-#if FMT_USE_FLOAT128
-template <typename T> struct is_float128 : std::is_same<T, __float128> {};
-#else
-template <typename T> struct is_float128 : std::false_type {};
-#endif
+using fmt::detail::is_float128;
 
 template <typename Float> struct float_traits : std::numeric_limits<Float> {
   // std::numeric_limits doesn't describe __float128, which is IEEE binary128.
@@ -598,7 +660,11 @@ template <typename Float> struct float_traits : std::numeric_limits<Float> {
     return bits & (implicit_bit - 1);
   }
   static constexpr auto get_exp(sig_type bits) noexcept -> int64_t {
-    return int64_t(uint64_t(bits >> exp_shift) & unsigned(exp_mask));
+    // Read an x87 pseudo-denormal (zero exponent, integer bit set) as exponent
+    // 1, which is how the FPU interprets it.
+    return int64_t(uint64_t(bits >> exp_shift) & unsigned(exp_mask)) |
+           int64_t(float_traits::digits == 64 &&
+                   (uint64_t(bits >> num_sig_bits) & (exp_mask << 1 | 1)) == 1);
   }
   static constexpr auto is_normal(int64_t bin_exp) noexcept -> bool {
     // Fold subnormal/zero (exp 0) and inf/nan (exp exp_mask) into one check.
@@ -1588,9 +1654,6 @@ inline auto write_hex(char* out, size_t n, long_double value) noexcept
 }
 
 }  // namespace zmij
-FMT_END_NAMESPACE
-
-FMT_BEGIN_NAMESPACE
 
 template <typename Char, typename Traits, typename Allocator>
 struct is_contiguous<std::basic_string<Char, Traits, Allocator>>
@@ -1636,129 +1699,6 @@ FMT_CONSTEXPR20 auto bit_cast(const From& from) -> To {
   return to;
 }
 
-inline auto is_big_endian() -> bool {
-#ifdef _WIN32
-  return false;
-#elif defined(__BIG_ENDIAN__)
-  return true;
-#elif defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__)
-  return __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__;
-#else
-  struct bytes {
-    char data[sizeof(int)];
-  };
-  return bit_cast<bytes>(1).data[0] == 0;
-#endif
-}
-
-class uint128 {
- private:
-  uint64_t lo_, hi_;
-
- public:
-  constexpr uint128(uint64_t hi, uint64_t lo) : lo_(lo), hi_(hi) {}
-  constexpr uint128(uint64_t value = 0) : lo_(value), hi_(0) {}
-
-  template <typename T, FMT_ENABLE_IF(std::is_integral<T>::value)>
-  constexpr explicit operator T() const {
-    return static_cast<T>(lo_);
-  }
-
-  friend constexpr auto operator==(const uint128& lhs, const uint128& rhs)
-      -> bool {
-    return lhs.hi_ == rhs.hi_ && lhs.lo_ == rhs.lo_;
-  }
-  friend constexpr auto operator!=(const uint128& lhs, const uint128& rhs)
-      -> bool {
-    return !(lhs == rhs);
-  }
-  friend constexpr auto operator>(const uint128& lhs, const uint128& rhs)
-      -> bool {
-    return lhs.hi_ != rhs.hi_ ? lhs.hi_ > rhs.hi_ : lhs.lo_ > rhs.lo_;
-  }
-  friend constexpr auto operator|(const uint128& lhs, const uint128& rhs)
-      -> uint128 {
-    return {lhs.hi_ | rhs.hi_, lhs.lo_ | rhs.lo_};
-  }
-  friend constexpr auto operator&(const uint128& lhs, const uint128& rhs)
-      -> uint128 {
-    return {lhs.hi_ & rhs.hi_, lhs.lo_ & rhs.lo_};
-  }
-  friend constexpr auto operator~(const uint128& n) -> uint128 {
-    return {~n.hi_, ~n.lo_};
-  }
-  friend FMT_CONSTEXPR auto operator+(const uint128& lhs, const uint128& rhs)
-      -> uint128 {
-    auto result = uint128(lhs);
-    result += rhs;
-    return result;
-  }
-  friend FMT_CONSTEXPR auto operator*(const uint128& lhs, uint32_t rhs)
-      -> uint128 {
-    FMT_ASSERT(lhs.hi_ == 0, "");
-    uint64_t hi = (lhs.lo_ >> 32) * rhs;
-    uint64_t lo = (lhs.lo_ & ~uint32_t()) * rhs;
-    uint64_t new_lo = (hi << 32) + lo;
-    return {(hi >> 32) + (new_lo < lo ? 1 : 0), new_lo};
-  }
-  friend constexpr auto operator-(const uint128& lhs, uint64_t rhs) -> uint128 {
-    return {lhs.hi_ - (lhs.lo_ < rhs ? 1 : 0), lhs.lo_ - rhs};
-  }
-  FMT_CONSTEXPR auto operator>>(int shift) const -> uint128 {
-    if (shift == 0) return *this;
-    if (shift == 64) return {0, hi_};
-    if (shift > 64) return uint128(0, hi_) >> (shift - 64);
-    return {hi_ >> shift, (hi_ << (64 - shift)) | (lo_ >> shift)};
-  }
-  FMT_CONSTEXPR auto operator<<(int shift) const -> uint128 {
-    if (shift == 0) return *this;
-    if (shift == 64) return {lo_, 0};
-    if (shift > 64) return uint128(lo_, 0) << (shift - 64);
-    return {hi_ << shift | (lo_ >> (64 - shift)), (lo_ << shift)};
-  }
-  FMT_CONSTEXPR auto operator>>=(int shift) -> uint128& {
-    return *this = *this >> shift;
-  }
-  FMT_CONSTEXPR void operator+=(uint128 n) {
-    uint64_t new_lo = lo_ + n.lo_;
-    uint64_t new_hi = hi_ + n.hi_ + (new_lo < lo_ ? 1 : 0);
-    FMT_ASSERT(new_hi >= hi_, "");
-    lo_ = new_lo;
-    hi_ = new_hi;
-  }
-  FMT_CONSTEXPR void operator&=(uint128 n) {
-    lo_ &= n.lo_;
-    hi_ &= n.hi_;
-  }
-
-  FMT_CONSTEXPR20 auto operator+=(uint64_t n) noexcept -> uint128& {
-    if (is_constant_evaluated()) {
-      lo_ += n;
-      hi_ += (lo_ < n ? 1 : 0);
-      return *this;
-    }
-#if FMT_HAS_BUILTIN(__builtin_addcll) && !defined(__ibmxl__)
-    ullong carry;
-    lo_ = __builtin_addcll(lo_, n, 0, &carry);
-    hi_ += carry;
-#elif FMT_HAS_BUILTIN(__builtin_ia32_addcarryx_u64) && !defined(__ibmxl__)
-    ullong result;
-    auto carry = __builtin_ia32_addcarryx_u64(0, lo_, n, &result);
-    lo_ = result;
-    hi_ += carry;
-#elif defined(_MSC_VER) && defined(_M_AMD64)
-    auto carry = _addcarry_u64(0, lo_, n, &lo_);
-    _addcarry_u64(carry, hi_, 0, &hi_);
-#else
-    lo_ += n;
-    hi_ += (lo_ < n ? 1 : 0);
-#endif
-    return *this;
-  }
-};
-
-using uint128_t = conditional_t<FMT_USE_INT128, native_uint128, uint128>;
-
 #ifdef UINTPTR_MAX
 using uintptr_t = ::uintptr_t;
 #else
@@ -1778,8 +1718,8 @@ template <> constexpr auto num_bits<native_int128>() -> int { return 128; }
 template <> constexpr auto num_bits<native_uint128>() -> int { return 128; }
 template <> constexpr auto num_bits<uint128>() -> int { return 128; }
 
-// A heterogeneous bit_cast used for converting 96-bit long double to uint128_t
-// and 128-bit pointers to uint128.
+// A heterogeneous bit_cast used for converting pointers to uint128_t on
+// systems without uintptr_t.
 template <typename To, typename From, FMT_ENABLE_IF(sizeof(To) > sizeof(From))>
 inline auto bit_cast(const From& from) -> To {
   constexpr auto size = static_cast<int>(sizeof(From) / sizeof(unsigned short));
@@ -1787,7 +1727,7 @@ inline auto bit_cast(const From& from) -> To {
     unsigned short value[static_cast<unsigned>(size)];
   } data = bit_cast<data_t>(from);
   auto result = To();
-  if (is_big_endian()) {
+  if (is_big_endian) {
     for (int i = 0; i < size; ++i)
       result = (result << num_bits<unsigned short>()) | data.value[i];
   } else {
@@ -2207,14 +2147,6 @@ using is_integer =
     bool_constant<is_integral<T>::value && !std::is_same<T, bool>::value &&
                   !std::is_same<T, char>::value &&
                   !std::is_same<T, wchar_t>::value>;
-
-#if FMT_USE_FLOAT128
-using float128 = __float128;
-#else
-struct float128 {};
-#endif
-
-template <typename T> using is_float128 = std::is_same<T, float128>;
 
 template <typename T> struct is_floating_point : std::is_floating_point<T> {};
 template <> struct is_floating_point<float128> : std::true_type {};
@@ -2972,12 +2904,6 @@ template <typename WChar, typename Buffer = memory_buffer> class to_utf8 {
   }
 };
 
-// An unsigned integer type that holds the bits of Float.
-template <typename Float>
-using carrier_uint_t =
-    conditional_t<sizeof(Float) <= 4, uint32_t,
-                  conditional_t<sizeof(Float) <= 8, uint64_t, uint128_t>>;
-
 // A decimal floating-point number significand * pow(10, exponent).
 template <typename T> struct decimal_fp {
   using significand_type = typename zmij::detail::float_traits<T>::sig_type;
@@ -2988,35 +2914,6 @@ template <typename T> struct decimal_fp {
 // Returns the shortest decimal representation of a finite x that round-trips,
 // without trailing zeros.
 template <typename T> FMT_API auto to_decimal(T x) noexcept -> decimal_fp<T>;
-
-// Returns true iff Float has the implicit bit which is not stored.
-template <typename Float> constexpr auto has_implicit_bit() -> bool {
-  // An 80-bit FP number has a 64-bit significand an no implicit bit.
-  return std::numeric_limits<Float>::digits != 64;
-}
-
-// Returns the number of significand bits stored in Float. The implicit bit is
-// not counted since it is not stored.
-template <typename Float> constexpr auto num_significand_bits() -> int {
-  // std::numeric_limits may not support __float128.
-  return is_float128<Float>() ? 112
-                              : (std::numeric_limits<Float>::digits -
-                                 (has_implicit_bit<Float>() ? 1 : 0));
-}
-
-template <typename Float> constexpr auto exponent_bias() -> int {
-  // std::numeric_limits may not support __float128.
-  return is_float128<Float>() ? 16383
-                              : std::numeric_limits<Float>::max_exponent - 1;
-}
-
-// An exponent field with all bits set is 2 * bias + 1.
-template <typename Float>
-constexpr auto exponent_mask() -> carrier_uint_t<Float> {
-  return carrier_uint_t<Float>(
-             static_cast<unsigned>(2 * exponent_bias<Float>() + 1))
-         << num_significand_bits<Float>();
-}
 
 FMT_CONSTEXPR inline auto compute_exp_size(int exp) -> int {
   auto prefix_size = 2;  // sign + 'e'
@@ -3065,26 +2962,19 @@ template <typename F> struct basic_fp {
   // Assigns n to this and return true iff predecessor is closer than successor.
   template <typename Float, FMT_ENABLE_IF(!is_double_double<Float>::value)>
   FMT_CONSTEXPR auto assign(Float n) -> bool {
-    static_assert(std::numeric_limits<Float>::digits <= 113, "unsupported FP");
-    // Assume Float is in the format [sign][exponent][significand].
-    using carrier_uint = carrier_uint_t<Float>;
-    const auto num_float_significand_bits =
-        detail::num_significand_bits<Float>();
-    const auto implicit_bit = carrier_uint(1) << num_float_significand_bits;
-    const auto significand_mask = implicit_bit - 1;
-    auto u = bit_cast<carrier_uint>(n);
-    f = static_cast<F>(u & significand_mask);
-    auto biased_e = static_cast<int>((u & exponent_mask<Float>()) >>
-                                     num_float_significand_bits);
+    using traits = zmij::detail::float_traits<Float>;
+    auto bits = traits::to_bits(n);
+    f = static_cast<F>(traits::get_sig(bits));
+    auto biased_e = static_cast<int>(traits::get_exp(bits));
     // The predecessor is closer if n is a normalized power of 2 (f == 0)
-    // other than the smallest normalized number (biased_e > 1).
+    // other than the smallest normalized number (biased_e > 1). get_sig
+    // excludes x87's explicit integer bit.
     auto is_predecessor_closer = f == 0 && biased_e > 1;
     if (biased_e == 0)
       biased_e = 1;  // Subnormals use biased exponent 1 (min exponent).
-    else if (has_implicit_bit<Float>())
-      f += static_cast<F>(implicit_bit);
-    e = biased_e - exponent_bias<Float>() - num_float_significand_bits;
-    if (!has_implicit_bit<Float>()) ++e;
+    else
+      f += static_cast<F>(traits::implicit_bit);
+    e = biased_e - traits::exp_offset;
     return is_predecessor_closer;
   }
 
@@ -3102,15 +2992,6 @@ using convert_float_result =
 template <typename T>
 constexpr auto convert_float(T value) -> convert_float_result<T> {
   return static_cast<convert_float_result<T>>(value);
-}
-
-template <bool C, typename T, typename F, FMT_ENABLE_IF(C)>
-auto select(T true_value, F) -> T {
-  return true_value;
-}
-template <bool C, typename T, typename F, FMT_ENABLE_IF(!C)>
-auto select(T, F false_value) -> F {
-  return false_value;
 }
 
 template <typename Char, typename OutputIt>
@@ -4520,20 +4401,15 @@ FMT_CONSTEXPR20 void format_hexfloat(Float value, format_specs specs,
   // simplify implementation.
   static_assert(!std::is_same<Float, float>::value, "");
 
-  // Assume Float is in the format [sign][exponent][significand].
-  using carrier_uint = carrier_uint_t<Float>;
-
-  const auto num_float_significand_bits = detail::num_significand_bits<Float>();
+  using traits = zmij::detail::float_traits<Float>;
+  using carrier_uint = typename traits::sig_type;
 
   basic_fp<carrier_uint> f(value);
-  f.e += num_float_significand_bits;
-  if (!has_implicit_bit<Float>()) --f.e;
+  f.e += traits::num_sig_bits;
   // Reset the exponent for zero to print it as 0x0p+0.
   if (f.f == 0) f.e = 0;
 
-  const auto num_fraction_bits =
-      num_float_significand_bits + (has_implicit_bit<Float>() ? 1 : 0);
-  const auto num_xdigits = (num_fraction_bits + 3) / 4;
+  const auto num_xdigits = (traits::digits + 3) / 4;
 
   const auto leading_shift = ((num_xdigits - 1) * 4);
   const auto leading_mask = carrier_uint(0xF) << leading_shift;
@@ -4548,10 +4424,10 @@ FMT_CONSTEXPR20 void format_hexfloat(Float value, format_specs specs,
     // Round half to even like printf.
     f.f += (inc >> 1) - 1 + ((f.f >> shift) & 1);
 
-    // Check long double overflow.
-    if (!has_implicit_bit<Float>()) {
-      const auto implicit_bit = carrier_uint(1) << num_float_significand_bits;
-      if ((f.f & implicit_bit) == implicit_bit) {
+    // Check x87 long double overflow past its explicit integer bit.
+    if (traits::digits == 64) {
+      const auto overflow_bit = carrier_uint(1) << traits::digits;
+      if ((f.f & overflow_bit) == overflow_bit) {
         f.f >>= 4;
         f.e += 4;
       }
@@ -4638,8 +4514,7 @@ FMT_CONSTEXPR20 auto format_float(Float value, int precision,
   unsigned dragon_flags = 0;
   if (!is_fast_float<Float>() || is_constant_evaluated()) {
     const auto inv_log2_10 = 0.3010299956639812;  // 1 / log2(10)
-    const auto f =
-        basic_fp<carrier_uint_t<decltype(converted_value)>>(converted_value);
+    const auto f = basic_fp<uint128_t>(converted_value);
     // Compute exp, an approximate power of 10, such that
     //   10^(exp - 1) <= value < 10^exp or 10^exp <= value < 10^(exp + 1).
     // This is based on log10(value) == log2(value) / log2(10) and approximation

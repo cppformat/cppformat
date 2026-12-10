@@ -631,7 +631,7 @@ inline void write_digit2_separated(char* buf, unsigned a, unsigned b,
   digits |= 0x3030003030003030 | (usep << 16) | (usep << 40);
 
   constexpr size_t len = 8;
-  if (is_big_endian()) {
+  if (is_big_endian) {
     FMT_INDETERMINATE char tmp[len];
     std::memcpy(tmp, &digits, len);
     std::reverse_copy(tmp, tmp + len, buf);
@@ -2233,10 +2233,9 @@ struct formatter<sys_time<Duration>, Char> : private formatter<std::tm, Char> {
       return formatter<std::tm, Char>::format(tm, ctx);
     }
     Duration epoch = val.time_since_epoch();
-    Duration subsecs = detail::duration_cast<Duration>(
-        epoch - detail::duration_cast<std::chrono::seconds>(epoch));
+    auto subsecs = epoch - detail::duration_cast<std::chrono::seconds>(epoch);
     if (subsecs.count() < 0) {
-      auto second = detail::duration_cast<Duration>(std::chrono::seconds(1));
+      auto second = std::chrono::seconds(1);
       if (tm.tm_sec != 0) {
         --tm.tm_sec;
       } else {

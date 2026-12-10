@@ -521,10 +521,10 @@ struct is_back_insert_iterator<
 
 // Extracts a reference to the container from *insert_iterator.
 template <typename OutputIt>
-inline FMT_CONSTEXPR auto get_container(OutputIt it) ->
+inline FMT_CONSTEXPR20 auto get_container(OutputIt it) ->
     typename OutputIt::container_type& {
   struct accessor : OutputIt {
-    constexpr accessor(OutputIt base) : OutputIt(base) {}
+    FMT_CONSTEXPR20 accessor(OutputIt base) : OutputIt(base) {}
     using OutputIt::container;
   };
   return *accessor(it).container;
@@ -566,7 +566,7 @@ template <typename Char> class basic_string_view {
 #if FMT_GCC_VERSION
   FMT_ALWAYS_INLINE
 #endif
-  FMT_CONSTEXPR basic_string_view(const Char* s) : data_(s) {
+  FMT_CONSTEXPR basic_string_view(const Char* s) : data_(s), size_(0) {
 #if FMT_HAS_BUILTIN(__builtin_strlen) || FMT_GCC_VERSION || FMT_CLANG_VERSION
     if (std::is_same<Char, char>::value && !detail::is_constant_evaluated()) {
       size_ = __builtin_strlen(detail::narrow(s));  // strlen is not constexpr.
