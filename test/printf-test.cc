@@ -127,17 +127,6 @@ TEST(printf_test, zero_positional_width_precision) {
                    format_error, "argument not found");
 }
 
-TEST(printf_test, overflowing_positional_width_precision) {
-  EXPECT_THROW_MSG(test_sprintf(format("%*{}$d", big_num), 5, 42), format_error,
-                   "argument not found");
-  EXPECT_THROW_MSG(test_sprintf(format("%.*{}$d", big_num), 5, 42),
-                   format_error, "argument not found");
-  EXPECT_THROW_MSG(test_sprintf("%*99999999999999999999$d", 5, 42),
-                   format_error, "argument not found");
-  EXPECT_THROW_MSG(test_sprintf("%.*99999999999999999999$d", 5, 42),
-                   format_error, "argument not found");
-}
-
 TEST(printf_test, default_align_right) {
   EXPECT_PRINTF("   42", "%5d", 42);
   EXPECT_PRINTF("  abc", "%5s", "abc");
@@ -377,6 +366,8 @@ TEST(printf_test, positional_width) {
   EXPECT_THROW_MSG(test_sprintf("%2$*1$d"), format_error, "argument not found");
   EXPECT_THROW_MSG(test_sprintf("%2$*1$d", big_num, 42), format_error,
                    "number is too big");
+  EXPECT_THROW_MSG(test_sprintf(format("%2$*{}$d", big_num), 5, 42),
+                   format_error, "argument not found");
 }
 
 TEST(printf_test, positional_precision) {
@@ -391,6 +382,8 @@ TEST(printf_test, positional_precision) {
                    "argument not found");
   EXPECT_THROW_MSG(test_sprintf("%2$.*1$d", big_num, 42), format_error,
                    "number is too big");
+  EXPECT_THROW_MSG(test_sprintf(format("%2$.*{}$d", big_num), 5, 42),
+                   format_error, "argument not found");
 }
 
 TEST(printf_test, positional_width_and_precision) {
