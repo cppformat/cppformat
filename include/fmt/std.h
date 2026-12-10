@@ -118,7 +118,7 @@ void write_escaped_path(basic_memory_buffer<Char>& quoted,
                         const std::basic_string<PathChar>& native) {
   if constexpr (std::is_same_v<Char, char> &&
                 std::is_same_v<PathChar, wchar_t>) {
-    auto buf = basic_memory_buffer<wchar_t>();
+    FMT_INDETERMINATE auto buf = basic_memory_buffer<wchar_t>();
     write_escaped_string<wchar_t>(std::back_inserter(buf), native);
     bool valid = to_utf8<wchar_t>::convert(quoted, {buf.data(), buf.size()});
     FMT_ASSERT(valid, "invalid utf16");
@@ -341,7 +341,7 @@ template <typename Char> struct formatter<std::filesystem::path, Char> {
       auto s = detail::get_path_string<Char>(path_string);
       return detail::write(ctx.out(), basic_string_view<Char>(s), specs);
     }
-    auto quoted = basic_memory_buffer<Char>();
+    FMT_INDETERMINATE auto quoted = basic_memory_buffer<Char>();
     detail::write_escaped_path(quoted, path_string);
     return detail::write(ctx.out(),
                          basic_string_view<Char>(quoted.data(), quoted.size()),
@@ -550,7 +550,7 @@ template <> struct formatter<std::error_code> {
     auto specs = specs_;
     detail::handle_dynamic_spec(specs.dynamic_width(), specs.width, width_ref_,
                                 ctx);
-    auto buf = memory_buffer();
+    FMT_INDETERMINATE auto buf = memory_buffer();
     if (specs_.type() == presentation_type::string) {
       buf.append(ec.message());
     } else {
@@ -558,7 +558,7 @@ template <> struct formatter<std::error_code> {
       buf.push_back(':');
       detail::write<char>(appender(buf), ec.value());
     }
-    auto quoted = memory_buffer();
+    FMT_INDETERMINATE auto quoted = memory_buffer();
     auto str = string_view(buf.data(), buf.size());
     if (debug_) {
       detail::write_escaped_string<char>(std::back_inserter(quoted), str);
@@ -617,7 +617,7 @@ struct formatter<
     // Common case: no width requested, so write directly without buffering.
     if (specs_.width == 0 && specs_.dynamic_width() == arg_id_kind::none)
       return write(ctx.out(), ex);
-    auto buf = memory_buffer();
+    FMT_INDETERMINATE auto buf = memory_buffer();
     write(appender(buf), ex);
     return write_padded(ctx, string_view(buf.data(), buf.size()));
   }
@@ -804,7 +804,7 @@ template <typename T, typename Char> struct formatter<std::complex<T>, Char> {
     }
 
     if (specs.width == 0) return do_format(c, specs, ctx, ctx.out());
-    auto buf = basic_memory_buffer<Char>();
+    FMT_INDETERMINATE auto buf = basic_memory_buffer<Char>();
 
     auto outer_specs = format_specs();
     outer_specs.width = specs.width;
