@@ -92,9 +92,10 @@ struct basic_ostream_formatter : formatter<basic_string_view<Char>, Char> {
 
   template <typename T, typename Context>
   auto format(const T& value, Context& ctx) const -> decltype(ctx.out()) {
-    auto buffer = basic_memory_buffer<Char>();
-    auto&& formatbuf = detail::formatbuf<std::basic_streambuf<Char>>(buffer);
-    auto&& output = std::basic_ostream<Char>(&formatbuf);
+    FMT_INDETERMINATE auto buffer = basic_memory_buffer<Char>();
+    FMT_INDETERMINATE detail::formatbuf<std::basic_streambuf<Char>> formatbuf(
+        buffer);
+    FMT_INDETERMINATE std::basic_ostream<Char> output(&formatbuf);
     output.imbue(std::locale::classic());  // The default is always unlocalized.
     output << value;
     output.exceptions(std::ios_base::failbit | std::ios_base::badbit);
@@ -129,7 +130,7 @@ constexpr auto streamed(const T& value) -> detail::streamed_view<T> {
 }
 
 inline void vprint(std::ostream& os, string_view fmt, format_args args) {
-  auto buffer = memory_buffer();
+  FMT_INDETERMINATE auto buffer = memory_buffer();
   detail::vformat_to(buffer, fmt, args);
   FILE* f = nullptr;
 #if FMT_MSVC_STL_UPDATE && FMT_USE_RTTI
@@ -166,7 +167,7 @@ template <typename... T>
 void print(std::ostream& os, format_string<T...> fmt, T&&... args) {
   fmt::vargs<T...> vargs = {{args...}};
   if FMT_CONSTEXPR20 (detail::use_utf8) return vprint(os, fmt.str, vargs);
-  auto buffer = memory_buffer();
+  FMT_INDETERMINATE auto buffer = memory_buffer();
   detail::vformat_to(buffer, fmt.str, vargs);
   detail::write_buffer(os, buffer);
 }

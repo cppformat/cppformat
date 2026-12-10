@@ -238,7 +238,7 @@ struct formatter<E, char, enable_if_t<detail::use_identifiers<E>()>> {
     // Unary plus applies integral promotion so that `char` and `bool`
     // underlying types are written in decimal instead of as a character or
     // "true"/"false".
-    auto buf = memory_buffer();
+    FMT_INDETERMINATE auto buf = memory_buffer();
     detail::write<char>(appender(buf), +underlying(value));
     return impl_.format(string_view(buf.data(), buf.size()), ctx);
   }

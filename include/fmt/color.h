@@ -495,7 +495,7 @@ void vformat_to(buffer<Char>& buf, text_style ts, basic_string_view<Char> fmt,
 }  // namespace detail
 
 inline void vprint(FILE* f, text_style ts, string_view fmt, format_args args) {
-  auto buf = memory_buffer();
+  FMT_INDETERMINATE auto buf = memory_buffer();
   detail::vformat_to(buf, ts, fmt, args);
   print(f, FMT_STRING("{}"), string_view(buf.begin(), buf.size()));
 }
@@ -530,7 +530,7 @@ void print(text_style ts, format_string<T...> fmt, T&&... args) {
 
 inline void vprintln(FILE* f, text_style ts, string_view fmt,
                      format_args args) {
-  auto buf = memory_buffer();
+  FMT_INDETERMINATE auto buf = memory_buffer();
   detail::vformat_to(buf, ts, fmt, args);
   buf.push_back('\n');
   print(f, FMT_STRING("{}"), string_view(buf.begin(), buf.size()));
@@ -566,7 +566,7 @@ void println(text_style ts, format_string<T...> fmt, T&&... args) {
 
 inline auto vformat(text_style ts, string_view fmt, format_args args)
     -> std::string {
-  auto buf = memory_buffer();
+  FMT_INDETERMINATE auto buf = memory_buffer();
   detail::vformat_to(buf, ts, fmt, args);
   return fmt::to_string(buf);
 }
@@ -594,7 +594,8 @@ template <typename OutputIt,
           FMT_ENABLE_IF(detail::is_output_iterator<OutputIt, char>::value)>
 auto vformat_to(OutputIt out, text_style ts, string_view fmt, format_args args)
     -> OutputIt {
-  auto&& buf = detail::get_buffer<char>(out);
+  FMT_INDETERMINATE detail::buffer_t<char, OutputIt> buf =
+      detail::get_buffer<char>(out);
   detail::vformat_to(buf, ts, fmt, args);
   return detail::get_iterator(buf, out);
 }

@@ -179,7 +179,7 @@ template <typename Char, FMT_ENABLE_IF(!std::is_same<Char, char>::value)>
 auto vformat(basic_string_view<Char> fmt,
              basic_format_args<buffered_context<Char>> args)
     -> std::basic_string<Char> {
-  auto buf = basic_memory_buffer<Char>();
+  FMT_INDETERMINATE auto buf = basic_memory_buffer<Char>();
   detail::vformat_to(buf, fmt, args);
   return {buf.data(), buf.size()};
 }
@@ -211,7 +211,7 @@ template <typename S, typename Char = detail::format_string_char_t<S>,
 inline auto vformat(locale_ref loc, const S& fmt,
                     basic_format_args<buffered_context<Char>> args)
     -> std::basic_string<Char> {
-  auto buf = basic_memory_buffer<Char>();
+  FMT_INDETERMINATE auto buf = basic_memory_buffer<Char>();
   detail::vformat_to(buf, detail::to_string_view(fmt), args, loc);
   return {buf.data(), buf.size()};
 }
@@ -231,7 +231,8 @@ template <typename OutputIt, typename S,
                             detail::is_exotic_char<Char>::value)>
 auto vformat_to(OutputIt out, const S& fmt,
                 basic_format_args<buffered_context<Char>> args) -> OutputIt {
-  auto&& buf = detail::get_buffer<Char>(out);
+  FMT_INDETERMINATE detail::buffer_t<Char, OutputIt> buf =
+      detail::get_buffer<Char>(out);
   detail::vformat_to(buf, detail::to_string_view(fmt), args);
   return detail::get_iterator(buf, out);
 }
@@ -253,7 +254,8 @@ template <typename S, typename OutputIt, typename... Args,
 inline auto vformat_to(OutputIt out, locale_ref loc, const S& fmt,
                        basic_format_args<buffered_context<Char>> args)
     -> OutputIt {
-  auto&& buf = detail::get_buffer<Char>(out);
+  FMT_INDETERMINATE detail::buffer_t<Char, OutputIt> buf =
+      detail::get_buffer<Char>(out);
   vformat_to(buf, detail::to_string_view(fmt), args, loc);
   return detail::get_iterator(buf, out);
 }
@@ -275,7 +277,8 @@ inline auto vformat_to_n(OutputIt out, size_t n, basic_string_view<Char> fmt,
                          basic_format_args<buffered_context<Char>> args)
     -> format_to_n_result<OutputIt> {
   using traits = detail::fixed_buffer_traits;
-  auto buf = detail::iterator_buffer<OutputIt, Char, traits>(out, n);
+  FMT_INDETERMINATE auto buf =
+      detail::iterator_buffer<OutputIt, Char, traits>(out, n);
   detail::vformat_to(buf, fmt, args);
   return {buf.out(), buf.count()};
 }
@@ -301,7 +304,7 @@ inline auto format_to_n(OutputIt out, size_t n, const S& fmt, T&&... args)
 template <typename... T>
 FMT_NODISCARD FMT_INLINE auto formatted_size(wformat_string<T...> fmt,
                                              T&&... args) -> size_t {
-  auto buf = detail::counting_buffer<wchar_t>();
+  FMT_INDETERMINATE auto buf = detail::counting_buffer<wchar_t>();
   detail::vformat_to(buf, fmt.get(), fmt::make_wformat_args(args...));
   return buf.count();
 }
@@ -310,7 +313,7 @@ template <typename... T>
 FMT_NODISCARD FMT_INLINE auto formatted_size(locale_ref loc,
                                              wformat_string<T...> fmt,
                                              T&&... args) -> size_t {
-  auto buf = detail::counting_buffer<wchar_t>();
+  FMT_INDETERMINATE auto buf = detail::counting_buffer<wchar_t>();
   detail::vformat_to(buf, fmt.get(), fmt::make_wformat_args(args...), loc);
   return buf.count();
 }
@@ -320,14 +323,14 @@ template <typename S, typename... T,
           FMT_ENABLE_IF(detail::is_exotic_char<Char>::value &&
                         !std::is_same<Char, wchar_t>::value)>
 inline auto formatted_size(const S& fmt, T&&... args) -> size_t {
-  auto buf = detail::counting_buffer<Char>();
+  FMT_INDETERMINATE auto buf = detail::counting_buffer<Char>();
   detail::vformat_to(buf, detail::to_string_view(fmt),
                      fmt::make_format_args<buffered_context<Char>>(args...));
   return buf.count();
 }
 
 inline void vprint(std::FILE* f, wstring_view fmt, wformat_args args) {
-  auto buf = wmemory_buffer();
+  FMT_INDETERMINATE auto buf = wmemory_buffer();
   detail::vformat_to(buf, fmt, args);
   buf.push_back(L'\0');
   if (std::fputws(buf.data(), f) == -1)
@@ -358,7 +361,7 @@ template <typename... T> void println(wformat_string<T...> fmt, T&&... args) {
 
 inline auto vformat(text_style ts, wstring_view fmt, wformat_args args)
     -> std::wstring {
-  auto buf = wmemory_buffer();
+  FMT_INDETERMINATE auto buf = wmemory_buffer();
   detail::vformat_to(buf, ts, fmt, args);
   return {buf.data(), buf.size()};
 }
@@ -370,7 +373,7 @@ inline auto format(text_style ts, wformat_string<T...> fmt, T&&... args)
 }
 
 inline void vprint(std::wostream& os, wstring_view fmt, wformat_args args) {
-  auto buffer = basic_memory_buffer<wchar_t>();
+  FMT_INDETERMINATE auto buffer = basic_memory_buffer<wchar_t>();
   detail::vformat_to(buffer, fmt, args);
   detail::write_buffer(os, buffer);
 }

@@ -288,6 +288,11 @@ TEST(printf_test, int_precision) {
   EXPECT_PRINTF("0x00042   ", "%-#10.5x", 0x42);
   EXPECT_PRINTF("00042  ", "%-7.5o", 042);
   EXPECT_PRINTF("00042     ", "%-#10.5o", 042);
+
+  EXPECT_THROW_MSG(test_sprintf(format("%.{}d", big_num), 42), format_error,
+                   "number is too big");
+  EXPECT_THROW_MSG(test_sprintf("%.999999999999999999999999f", 1.0),
+                   format_error, "number is too big");
 }
 
 // C99 7.21.6.1: the result of converting a zero value with a precision of zero
@@ -361,6 +366,8 @@ TEST(printf_test, positional_width) {
   EXPECT_THROW_MSG(test_sprintf("%2$*1$d"), format_error, "argument not found");
   EXPECT_THROW_MSG(test_sprintf("%2$*1$d", big_num, 42), format_error,
                    "number is too big");
+  EXPECT_THROW_MSG(test_sprintf(format("%2$*{}$d", big_num), 5, 42),
+                   format_error, "argument not found");
 }
 
 TEST(printf_test, positional_precision) {
@@ -375,6 +382,8 @@ TEST(printf_test, positional_precision) {
                    "argument not found");
   EXPECT_THROW_MSG(test_sprintf("%2$.*1$d", big_num, 42), format_error,
                    "number is too big");
+  EXPECT_THROW_MSG(test_sprintf(format("%2$.*{}$d", big_num), 5, 42),
+                   format_error, "argument not found");
 }
 
 TEST(printf_test, positional_width_and_precision) {

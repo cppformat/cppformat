@@ -286,14 +286,19 @@ TEST(format_impl_test, divmod_pow10_19) {
 }
 #endif
 
-TEST(format_impl_test, countl_zero) {
-  constexpr auto num_bits = fmt::detail::num_bits<uint32_t>();
-  uint32_t n = 1u;
+template <typename UInt> void test_clz() {
+  constexpr auto num_bits = fmt::detail::num_bits<UInt>();
+  UInt n = 1u;
   for (int i = 1; i < num_bits - 1; i++) {
     n <<= 1;
-    EXPECT_EQ(fmt::detail::countl_zero(n - 1), num_bits - i);
-    EXPECT_EQ(fmt::detail::countl_zero(n), num_bits - i - 1);
+    EXPECT_EQ(fmt::detail::clz(n - 1), num_bits - i);
+    EXPECT_EQ(fmt::detail::clz(n), num_bits - i - 1);
   }
+}
+
+TEST(format_impl_test, clz) {
+  test_clz<uint32_t>();
+  test_clz<uint64_t>();
 }
 
 #if FMT_USE_FLOAT128
@@ -347,10 +352,6 @@ namespace detail {
 template <> struct is_floating_point<double_double> : std::true_type {};
 template <> struct is_floating_point<slow_float> : std::true_type {};
 template <> struct is_fast_float<slow_float> : std::false_type {};
-template <> struct float_info<slow_float> {
-  using carrier_uint = uint32_t;
-  static const int exponent_bits = 8;
-};
 }  // namespace detail
 FMT_END_NAMESPACE
 

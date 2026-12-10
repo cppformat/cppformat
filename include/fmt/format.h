@@ -165,20 +165,212 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 #  define FMT_REDUCE_INT_INSTANTIATIONS 0
 #endif
 
-// zmij defaults to C++14 relaxed constexpr and to __int128 wherever it is
-// available, including NVCC and clang-cl, where fmt doesn't use it.
-#ifndef FMT_ZMIJ_USE_CONSTEXPR
-#  define FMT_ZMIJ_USE_CONSTEXPR FMT_USE_CONSTEXPR
+#if defined(FMT_USE_FLOAT128)
+// Use the provided definition.
+#elif FMT_CLANG_VERSION >= 309 && FMT_HAS_INCLUDE(<quadmath.h>)
+#  define FMT_USE_FLOAT128 1
+#elif FMT_GCC_VERSION && defined(_GLIBCXX_USE_FLOAT128) && \
+    !defined(__STRICT_ANSI__)
+#  define FMT_USE_FLOAT128 1
+#else
+#  define FMT_USE_FLOAT128 0
 #endif
-#ifndef FMT_ZMIJ_USE_INT128
-#  define FMT_ZMIJ_USE_INT128 FMT_USE_INT128
+
+FMT_BEGIN_NAMESPACE
+namespace detail {
+
+// Returns the number of leading zero bits in x, which must be nonzero.
+FMT_CONSTEXPR20 inline auto clz(uint32_t x) -> int {
+  FMT_ASSERT(x != 0, "");
+  if (!is_constant_evaluated()) {
+    // GCC before 10 has the clz builtins but not __has_builtin.
+#if FMT_HAS_BUILTIN(__builtin_clz) || defined(__GNUC__)
+    return __builtin_clz(x);
+#elif FMT_MSC_VERSION
+    unsigned long r;
+    _BitScanReverse(&r, x);
+    return 31 ^ static_cast<int>(r);
 #endif
-// MSVC up to at least 19.37 miscompiles zmij's SSE2 code on 32-bit x86: the
-// upper half of _mm_set_epi64x of a computed 64-bit value comes out wrong.
-#if !defined(FMT_ZMIJ_USE_SSE) && defined(_M_IX86) && FMT_MSC_VERSION && \
-    !FMT_CLANG_VERSION
-#  define FMT_ZMIJ_USE_SSE 0
+  }
+  int n = 32;
+  for (; x != 0; x >>= 1) --n;
+  return n;
+}
+
+FMT_CONSTEXPR20 inline auto clz(uint64_t x) -> int {
+  FMT_ASSERT(x != 0, "");
+  if (!is_constant_evaluated()) {
+#if FMT_HAS_BUILTIN(__builtin_clzll) || defined(__GNUC__)
+    return __builtin_clzll(x);
+#elif defined(_M_AMD64) && defined(__AVX2__)
+    // Use lzcnt only on AVX2-capable CPUs that have this BMI instruction.
+    return static_cast<int>(__lzcnt64(x));
+#elif defined(_M_AMD64) || defined(_M_ARM64)
+    unsigned long r;
+    _BitScanReverse64(&r, x);
+    return 63 ^ static_cast<int>(r);
+#elif FMT_MSC_VERSION
+    unsigned long r;
+    if (_BitScanReverse(&r, static_cast<uint32_t>(x >> 32)))
+      return 31 ^ static_cast<int>(r);
+    _BitScanReverse(&r, static_cast<uint32_t>(x));
+    return 63 ^ static_cast<int>(r);
 #endif
+  }
+  int n = 64;
+  for (; x != 0; x >>= 1) --n;
+  return n;
+}
+
+// A class, not a struct: dragonbox::get_cached_power returns it and MSVC
+// mangles the class key.
+class uint128 {
+ public:
+  uint64_t lo;
+  uint64_t hi;
+
+  uint128() = default;
+  constexpr uint128(uint64_t h, uint64_t l) noexcept : lo(l), hi(h) {}
+  constexpr uint128(uint64_t l) noexcept : lo(l), hi(0) {}
+
+  template <typename T, FMT_ENABLE_IF(std::is_integral<T>::value)>
+  constexpr explicit operator T() const noexcept {
+    return static_cast<T>(lo);
+  }
+
+  friend constexpr auto operator==(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return lhs.hi == rhs.hi && lhs.lo == rhs.lo;
+  }
+  friend constexpr auto operator!=(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return !(lhs == rhs);
+  }
+  friend constexpr auto operator<(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return lhs.hi != rhs.hi ? lhs.hi < rhs.hi : lhs.lo < rhs.lo;
+  }
+  friend constexpr auto operator>(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return rhs < lhs;
+  }
+  friend constexpr auto operator<=(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return !(rhs < lhs);
+  }
+  friend constexpr auto operator>=(uint128 lhs, uint128 rhs) noexcept -> bool {
+    return !(lhs < rhs);
+  }
+
+  friend constexpr auto operator~(uint128 n) noexcept -> uint128 {
+    return {~n.hi, ~n.lo};
+  }
+  friend constexpr auto operator&(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi & rhs.hi, lhs.lo & rhs.lo};
+  }
+  friend constexpr auto operator|(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi | rhs.hi, lhs.lo | rhs.lo};
+  }
+  friend constexpr auto operator^(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi ^ rhs.hi, lhs.lo ^ rhs.lo};
+  }
+  friend constexpr auto operator+(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi + rhs.hi + (lhs.lo + rhs.lo < lhs.lo), lhs.lo + rhs.lo};
+  }
+  friend constexpr auto operator-(uint128 lhs, uint128 rhs) noexcept
+      -> uint128 {
+    return {lhs.hi - rhs.hi - (lhs.lo - rhs.lo > lhs.lo), lhs.lo - rhs.lo};
+  }
+  friend FMT_CONSTEXPR auto operator*(uint128 lhs, uint32_t rhs) noexcept
+      -> uint128 {
+    FMT_ASSERT(lhs.hi == 0, "");
+    uint64_t upper = (lhs.lo >> 32) * rhs;
+    uint64_t lower = (lhs.lo & ~uint32_t()) * rhs;
+    uint64_t new_lo = (upper << 32) + lower;
+    return {(upper >> 32) + (new_lo < lower ? 1 : 0), new_lo};
+  }
+  friend constexpr auto operator%(uint128 lhs, uint32_t d) noexcept
+      -> uint64_t {
+    // (UINT64_MAX % d + 1) % d is 2**64 mod d, which fits in 32 bits.
+    return ((lhs.hi % d) * ((UINT64_MAX % d + 1) % d) + lhs.lo % d) % d;
+  }
+
+  // Single expressions to be constexpr in C++11 for float_traits::implicit_bit.
+  constexpr auto operator<<(int s) const noexcept -> uint128 {
+    return s == 0    ? *this
+           : s < 64  ? uint128(hi << s | lo >> (64 - s), lo << s)
+           : s < 128 ? uint128(lo << (s - 64), 0)
+                     : uint128(0, 0);
+  }
+  constexpr auto operator>>(int s) const noexcept -> uint128 {
+    return s == 0    ? *this
+           : s < 64  ? uint128(hi >> s, lo >> s | hi << (64 - s))
+           : s < 128 ? uint128(0, hi >> (s - 64))
+                     : uint128(0, 0);
+  }
+
+  FMT_CONSTEXPR auto operator>>=(int s) noexcept -> uint128& {
+    return *this = *this >> s;
+  }
+  FMT_CONSTEXPR auto operator&=(uint128 n) noexcept -> uint128& {
+    return *this = *this & n;
+  }
+  FMT_CONSTEXPR auto operator+=(uint128 n) noexcept -> uint128& {
+    return *this = *this + n;
+  }
+  FMT_CONSTEXPR20 auto operator+=(uint64_t n) noexcept -> uint128& {
+    if (is_constant_evaluated()) {
+      lo += n;
+      hi += (lo < n ? 1 : 0);
+      return *this;
+    }
+#if FMT_HAS_BUILTIN(__builtin_addcll) && !defined(__ibmxl__)
+    ullong carry;
+    lo = __builtin_addcll(lo, n, 0, &carry);
+    hi += carry;
+#elif FMT_HAS_BUILTIN(__builtin_ia32_addcarryx_u64) && !defined(__ibmxl__)
+    ullong result;
+    auto carry = __builtin_ia32_addcarryx_u64(0, lo, n, &result);
+    lo = result;
+    hi += carry;
+#elif defined(_MSC_VER) && defined(_M_AMD64)
+    auto carry = _addcarry_u64(0, lo, n, &lo);
+    _addcarry_u64(carry, hi, 0, &hi);
+#else
+    lo += n;
+    hi += (lo < n ? 1 : 0);
+#endif
+    return *this;
+  }
+  FMT_CONSTEXPR auto operator++() noexcept -> uint128& {
+    if (++lo == 0) ++hi;
+    return *this;
+  }
+};
+
+using uint128_t = conditional_t<FMT_USE_INT128, native_uint128, uint128>;
+
+#if FMT_USE_FLOAT128
+using float128 = __float128;
+#else
+struct float128 {};
+#endif
+
+template <typename T> using is_float128 = std::is_same<T, float128>;
+
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__)
+constexpr bool is_big_endian = __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__;
+#elif defined(__BIG_ENDIAN__)
+constexpr bool is_big_endian = true;
+#elif defined(__LITTLE_ENDIAN__)  // IAR
+constexpr bool is_big_endian = !__LITTLE_ENDIAN__;
+#elif defined(_WIN32)
+constexpr bool is_big_endian = false;
+#else
+#  error "unable to detect byte order"
+#endif
+
+}  // namespace detail
+FMT_END_NAMESPACE
 
 #ifndef FMT_MODULE
 #  include <assert.h>  // assert
@@ -192,33 +384,20 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 #  include <type_traits>  // std::conditional
 #endif
 
-#ifdef _MSVC_LANG
-#  define FMT_ZMIJ_CPLUSPLUS _MSVC_LANG
-#else
-#  define FMT_ZMIJ_CPLUSPLUS __cplusplus
-#endif
-
-#if FMT_ZMIJ_CPLUSPLUS >= 202002L && !defined(FMT_MODULE)
+#if FMT_CPLUSPLUS >= 202002L && !defined(FMT_MODULE)
 #  include <bit>  // std::bit_cast
 #endif
 
-#ifdef _MSC_VER
-#  ifndef FMT_MODULE
-#    include <intrin.h>  // __lzcnt64/_umul128/__umulh
-#  endif
-#  define FMT_ZMIJ_MSC_VER _MSC_VER
-#else
-#  define FMT_ZMIJ_MSC_VER 0
+#if defined(_MSC_VER) && !defined(FMT_MODULE)
+#  include <intrin.h>  // __lzcnt64/_umul128/__umulh
 #endif
 
-#if defined(__has_builtin) && !defined(FMT_ZMIJ_NO_BUILTINS)
-#  define FMT_ZMIJ_HAS_BUILTIN(x) __has_builtin(x)
-#else
-#  define FMT_ZMIJ_HAS_BUILTIN(x) 0
+#ifndef FMT_ZMIJ_USE_BUILTINS
+#  define FMT_ZMIJ_USE_BUILTINS 1
 #endif
 // GCC only has __has_builtin since version 10, but has had __builtin_clzll,
 // __builtin_ctzll and __builtin_bswap64 much longer.
-#if defined(__GNUC__) && !defined(FMT_ZMIJ_NO_BUILTINS)
+#if defined(__GNUC__) && FMT_ZMIJ_USE_BUILTINS
 #  define FMT_ZMIJ_GNUC_BUILTINS 1
 #else
 #  define FMT_ZMIJ_GNUC_BUILTINS 0
@@ -226,46 +405,6 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 // IBM double-double, the ppc64le default long double, has a 106-bit significand
 // and is not IEEE 754, so the long double API is not provided for it.
 #define FMT_ZMIJ_USE_LONG_DOUBLE (LDBL_MANT_DIG != 106)
-#ifdef __has_attribute
-#  define FMT_ZMIJ_HAS_ATTRIBUTE(x) __has_attribute(x)
-#else
-#  define FMT_ZMIJ_HAS_ATTRIBUTE(x) 0
-#endif
-#ifdef __has_cpp_attribute
-#  define FMT_ZMIJ_HAS_CPP_ATTRIBUTE(x) __has_cpp_attribute(x)
-#else
-#  define FMT_ZMIJ_HAS_CPP_ATTRIBUTE(x) 0
-#endif
-
-#ifdef FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED
-// Use the provided definition.
-#elif defined(__cpp_lib_is_constant_evaluated) ||                    \
-    FMT_ZMIJ_HAS_BUILTIN(__builtin_is_constant_evaluated) ||         \
-    (defined(_MSC_VER) && _MSC_VER >= 1925 && !defined(__clang__) && \
-     !defined(__CUDACC__) && !defined(FMT_ZMIJ_NO_BUILTINS))
-#  define FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED 1
-#else
-#  define FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED 0
-#endif
-
-// Disabling C++14 relaxed constexpr costs ~2x, so it is opt-in, not detected.
-#ifndef FMT_ZMIJ_USE_CONSTEXPR
-#  define FMT_ZMIJ_USE_CONSTEXPR 1
-#endif
-#if FMT_ZMIJ_USE_CONSTEXPR
-#  define FMT_ZMIJ_CONSTEXPR constexpr
-#  define FMT_ZMIJ_DEFAULT(...) = __VA_ARGS__
-#else
-#  define FMT_ZMIJ_CONSTEXPR
-// A default member initializer makes its class a non-aggregate in C++11.
-#  define FMT_ZMIJ_DEFAULT(...)
-#endif
-
-#if defined(__cpp_lib_is_constant_evaluated) && FMT_ZMIJ_USE_CONSTEXPR
-#  define FMT_ZMIJ_CONSTEXPR20 constexpr
-#else
-#  define FMT_ZMIJ_CONSTEXPR20
-#endif
 
 #ifdef __x86_64__
 #  define FMT_ZMIJ_X86_64 1
@@ -288,6 +427,10 @@ template <typename T> struct iterator_traits<fmt::basic_appender<T>> {
 
 #ifdef FMT_ZMIJ_USE_SSE
 // Use the provided definition.
+#elif defined(_M_IX86) && FMT_MSC_VERSION && !defined(__clang__)
+// MSVC up to at least 19.37 miscompiles the SSE2 code on 32-bit x86: the
+// upper half of _mm_set_epi64x of a computed 64-bit value comes out wrong.
+#  define FMT_ZMIJ_USE_SSE 0
 #elif defined(__SSE2__)
 #  define FMT_ZMIJ_USE_SSE FMT_ZMIJ_USE_SIMD
 #elif defined(_M_AMD64) || (defined(_M_IX86_FP) && _M_IX86_FP == 2)
@@ -308,32 +451,19 @@ static_assert(!FMT_ZMIJ_USE_SSE4_1 || FMT_ZMIJ_USE_SSE, "SSE4.1 requires SSE");
 #  define FMT_ZMIJ_USE_SSE4_1 0
 #endif
 
-#ifdef FMT_ZMIJ_OPTIMIZE_SIZE
-// Use the provided definition.
-#elif defined(__OPTIMIZE_SIZE__)
-#  define FMT_ZMIJ_OPTIMIZE_SIZE 1
+#if FMT_CPLUSPLUS >= 202002L && FMT_HAS_CPP_ATTRIBUTE(likely) && \
+    FMT_HAS_CPP_ATTRIBUTE(unlikely)
+#  define FMT_ZMIJ_LIKELY(x) (x) [[likely]]
+#  define FMT_ZMIJ_UNLIKELY(x) (x) [[unlikely]]
+#elif FMT_HAS_BUILTIN(__builtin_expect) || FMT_ZMIJ_GNUC_BUILTINS
+#  define FMT_ZMIJ_LIKELY(x) (__builtin_expect(!!(x), 1))
+#  define FMT_ZMIJ_UNLIKELY(x) (__builtin_expect(!!(x), 0))
 #else
-#  define FMT_ZMIJ_OPTIMIZE_SIZE 0
+#  define FMT_ZMIJ_LIKELY(x) (x)
+#  define FMT_ZMIJ_UNLIKELY(x) (x)
 #endif
 
-#if FMT_ZMIJ_HAS_ATTRIBUTE(always_inline) && !FMT_ZMIJ_OPTIMIZE_SIZE
-#  define FMT_ZMIJ_INLINE __attribute__((always_inline)) inline
-#elif FMT_ZMIJ_MSC_VER
-#  define FMT_ZMIJ_INLINE __forceinline
-#else
-#  define FMT_ZMIJ_INLINE inline
-#endif
-
-#if FMT_ZMIJ_CPLUSPLUS >= 202002L && FMT_ZMIJ_HAS_CPP_ATTRIBUTE(likely) && \
-    FMT_ZMIJ_HAS_CPP_ATTRIBUTE(unlikely)
-#  define FMT_ZMIJ_LIKELY likely
-#  define FMT_ZMIJ_UNLIKELY unlikely
-#else
-#  define FMT_ZMIJ_LIKELY
-#  define FMT_ZMIJ_UNLIKELY
-#endif
-
-#if FMT_ZMIJ_CPLUSPLUS >= 201703L && FMT_ZMIJ_HAS_CPP_ATTRIBUTE(maybe_unused)
+#if FMT_CPLUSPLUS >= 201703L && FMT_HAS_CPP_ATTRIBUTE(maybe_unused)
 #  define FMT_ZMIJ_MAYBE_UNUSED maybe_unused
 #elif defined(__GNUC__)
 #  define FMT_ZMIJ_MAYBE_UNUSED gnu::unused
@@ -393,26 +523,14 @@ enum {
 
 namespace detail {
 
-constexpr auto is_constant_evaluated() noexcept -> bool {
-#ifdef __cpp_lib_is_constant_evaluated
-  return std::is_constant_evaluated();
-#elif FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED
-  return __builtin_is_constant_evaluated();
-#else
-  return false;
-#endif
-}
+using fmt::detail::is_constant_evaluated;
 
-#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-constexpr bool is_big_endian = true;
-#else
-constexpr bool is_big_endian = false;
-#endif
+using fmt::detail::is_big_endian;
 
-inline auto bswap64(uint64_t x) noexcept -> uint64_t {
-#if FMT_ZMIJ_HAS_BUILTIN(__builtin_bswap64) || FMT_ZMIJ_GNUC_BUILTINS
+inline auto byteswap(uint64_t x) noexcept -> uint64_t {
+#if FMT_HAS_BUILTIN(__builtin_bswap64) || FMT_ZMIJ_GNUC_BUILTINS
   return __builtin_bswap64(x);
-#elif FMT_ZMIJ_MSC_VER
+#elif FMT_MSC_VERSION
   return _byteswap_uint64(x);
 #else
   return ((x & 0xff00000000000000) >> 56) | ((x & 0x00ff000000000000) >> 40) |
@@ -422,124 +540,24 @@ inline auto bswap64(uint64_t x) noexcept -> uint64_t {
 #endif
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto clz(uint64_t x) noexcept -> int {
-  assert(x != 0);
-  if (!is_constant_evaluated()) {
-#if FMT_ZMIJ_HAS_BUILTIN(__builtin_clzll) || FMT_ZMIJ_GNUC_BUILTINS
-    return __builtin_clzll(x);
-#elif defined(_M_AMD64) && defined(__AVX2__)
-    // Use lzcnt only on AVX2-capable CPUs that have this BMI instruction.
-    return __lzcnt64(x);
-#elif defined(_M_AMD64) || defined(_M_ARM64)
-    unsigned long idx;
-    _BitScanReverse64(&idx, x);
-    return 63 - idx;
-#elif FMT_ZMIJ_MSC_VER
-    unsigned long idx;
-    if (_BitScanReverse(&idx, uint32_t(x >> 32))) return 31 - idx;
-    _BitScanReverse(&idx, uint32_t(x));
-    return 63 - idx;
-#endif
-  }
-  int n = 64;
-  for (; x > 0; x >>= 1) --n;
-  return n;
-}
+using fmt::detail::clz;
 
-struct uint128 {
-  uint64_t lo;
-  uint64_t hi;
-
-  uint128() = default;
-  constexpr uint128(uint64_t h, uint64_t l) noexcept : lo(l), hi(h) {}
-  constexpr uint128(uint64_t l) noexcept : lo(l), hi(0) {}
-
-  explicit constexpr operator uint64_t() const noexcept { return lo; }
-
-  constexpr auto operator+(uint128 rhs) const noexcept -> uint128 {
-    return {hi + rhs.hi + (lo + rhs.lo < lo), lo + rhs.lo};
-  }
-  constexpr auto operator-(uint128 rhs) const noexcept -> uint128 {
-    return {hi - rhs.hi - (lo - rhs.lo > lo), lo - rhs.lo};
-  }
-  constexpr auto operator%(uint32_t d) const noexcept -> uint64_t {
-    // (UINT64_MAX % d + 1) % d is 2**64 mod d, which fits in 32 bits.
-    return ((hi % d) * ((UINT64_MAX % d + 1) % d) + lo % d) % d;
-  }
-  constexpr auto operator&(uint128 rhs) const noexcept -> uint128 {
-    return {hi & rhs.hi, lo & rhs.lo};
-  }
-  constexpr auto operator|(uint128 rhs) const noexcept -> uint128 {
-    return {hi | rhs.hi, lo | rhs.lo};
-  }
-  constexpr auto operator^(uint128 rhs) const noexcept -> uint128 {
-    return {hi ^ rhs.hi, lo ^ rhs.lo};
-  }
-  constexpr auto operator<<(int s) const noexcept -> uint128 {
-    return s == 0    ? *this
-           : s < 64  ? uint128(hi << s | lo >> (64 - s), lo << s)
-           : s < 128 ? uint128(lo << (s - 64), 0)
-                     : uint128(0, 0);
-  }
-  constexpr auto operator>>(int s) const noexcept -> uint128 {
-    return s == 0    ? *this
-           : s < 64  ? uint128(hi >> s, lo >> s | hi << (64 - s))
-           : s < 128 ? uint128(0, hi >> (s - 64))
-                     : uint128(0, 0);
-  }
-
-  constexpr auto operator==(uint128 rhs) const noexcept -> bool {
-    return hi == rhs.hi && lo == rhs.lo;
-  }
-  constexpr auto operator!=(uint128 rhs) const noexcept -> bool {
-    return hi != rhs.hi || lo != rhs.lo;
-  }
-  constexpr auto operator<(uint128 rhs) const noexcept -> bool {
-    return hi != rhs.hi ? hi < rhs.hi : lo < rhs.lo;
-  }
-  constexpr auto operator>(uint128 rhs) const noexcept -> bool {
-    return rhs < *this;
-  }
-  constexpr auto operator<=(uint128 rhs) const noexcept -> bool {
-    return !(rhs < *this);
-  }
-  constexpr auto operator>=(uint128 rhs) const noexcept -> bool {
-    return !(*this < rhs);
-  }
-
-  auto operator++() noexcept -> uint128& {
-    if (++lo == 0) ++hi;
-    return *this;
-  }
-};
-
-#ifdef FMT_ZMIJ_USE_INT128
-// Use the provided definition.
-#elif defined(__SIZEOF_INT128__)
-#  define FMT_ZMIJ_USE_INT128 1
-#else
-#  define FMT_ZMIJ_USE_INT128 0
-#endif
-
-#if FMT_ZMIJ_USE_INT128
-using uint128_t = __uint128_t;
-#else
-using uint128_t = uint128;
-#endif  // FMT_ZMIJ_USE_INT128
+using fmt::detail::uint128;
+using fmt::detail::uint128_t;
 
 // Computes 128-bit result of multiplication of two 64-bit unsigned integers.
-inline FMT_ZMIJ_CONSTEXPR auto umul128(uint64_t x, uint64_t y) noexcept
+inline FMT_CONSTEXPR auto umul128(uint64_t x, uint64_t y) noexcept
     -> uint128_t {
-#if FMT_ZMIJ_USE_INT128
+#if FMT_USE_INT128
   return uint128_t(x) * y;
 #else
-#  if FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED && defined(_M_AMD64)
+#  if FMT_USE_IS_CONSTANT_EVALUATED && defined(_M_AMD64)
   if (!is_constant_evaluated()) {
     uint64_t hi = 0;
     uint64_t lo = _umul128(x, y, &hi);
     return {hi, lo};
   }
-#  elif FMT_ZMIJ_USE_IS_CONSTANT_EVALUATED && defined(_M_ARM64)
+#  elif FMT_USE_IS_CONSTANT_EVALUATED && defined(_M_ARM64)
   if (!is_constant_evaluated()) return {__umulh(x, y), x * y};
 #  endif
   uint64_t a = x >> 32;
@@ -554,11 +572,11 @@ inline FMT_ZMIJ_CONSTEXPR auto umul128(uint64_t x, uint64_t y) noexcept
 
   uint64_t cs = (bd >> 32) + uint32_t(ad) + uint32_t(bc);  // cross sum
   return {ac + (ad >> 32) + (bc >> 32) + (cs >> 32), (cs << 32) + uint32_t(bd)};
-#endif  // FMT_ZMIJ_USE_INT128
+#endif  // FMT_USE_INT128
 }
 
-inline FMT_ZMIJ_CONSTEXPR auto umul192_hi128(uint64_t x_hi, uint64_t x_lo,
-                                             uint64_t y) noexcept -> uint128 {
+inline FMT_CONSTEXPR auto umul192_hi128(uint64_t x_hi, uint64_t x_lo,
+                                        uint64_t y) noexcept -> uint128 {
   uint128_t p = umul128(x_hi, y);
   uint64_t lo = uint64_t(p) + uint64_t(umul128(x_lo, y) >> 64);
   return {uint64_t(p >> 64) + (lo < uint64_t(p)), lo};
@@ -568,8 +586,7 @@ inline FMT_ZMIJ_CONSTEXPR auto umul192_hi128(uint64_t x_hi, uint64_t x_lo,
 // floor(log10(3/4 * 2**bin_exp)) otherwise, without branching.
 constexpr auto compute_dec_exp(int bin_exp, bool regular = true) noexcept
     -> int {
-#if FMT_ZMIJ_USE_CONSTEXPR  // In C++11, GCC rejects assert in noexcept
-                            // constexpr.
+#if FMT_USE_CONSTEXPR  // In C++11, GCC rejects assert in noexcept constexpr.
   assert(bin_exp >= -1334 && bin_exp <= 2620);
 #endif
   // 315653 is round(log10(2) * 2**20) and 131072 is -log10(3/4) * 2**20
@@ -581,8 +598,18 @@ constexpr auto ilog2(int n) noexcept -> int {
   return n > 1 ? 1 + ilog2(n >> 1) : 0;
 }
 
+using fmt::detail::is_float128;
+
 template <typename Float> struct float_traits : std::numeric_limits<Float> {
-  static_assert(std::numeric_limits<Float>::is_iec559, "IEEE 754 required");
+  // std::numeric_limits doesn't describe __float128, which is IEEE binary128.
+  static constexpr bool binary128 =
+      is_float128<Float>::value && !std::numeric_limits<Float>::is_specialized;
+  static_assert(std::numeric_limits<Float>::is_iec559 || binary128,
+                "IEEE 754 required");
+  static constexpr int digits =
+      binary128 ? 113 : std::numeric_limits<Float>::digits;
+  static constexpr int max_exponent =
+      binary128 ? 16384 : std::numeric_limits<Float>::max_exponent;
 
   // x87 80-bit stores the integer bit explicitly (digits == 64), so its
   // exponent sits one bit higher than the implicit-bit binary32/64/128 layouts.
@@ -614,9 +641,9 @@ template <typename Float> struct float_traits : std::numeric_limits<Float> {
   static constexpr int big_limbs = (big_bits + 31) / 32;
   static constexpr int big_digits = big_bits * 30103 / 100000 + 2;
 
-  static FMT_ZMIJ_CONSTEXPR20 auto to_bits(Float value) noexcept -> sig_type {
+  static FMT_CONSTEXPR20 auto to_bits(Float value) noexcept -> sig_type {
 #if defined(__cpp_lib_bit_cast) && __cpp_lib_bit_cast >= 201806L
-    if (std::is_constant_evaluated()) {
+    if (is_constant_evaluated()) {
       if constexpr (sizeof(sig_type) == sizeof(Float))
         return std::bit_cast<sig_type>(value);
     }
@@ -633,7 +660,11 @@ template <typename Float> struct float_traits : std::numeric_limits<Float> {
     return bits & (implicit_bit - 1);
   }
   static constexpr auto get_exp(sig_type bits) noexcept -> int64_t {
-    return int64_t(uint64_t(bits >> exp_shift) & unsigned(exp_mask));
+    // Read an x87 pseudo-denormal (zero exponent, integer bit set) as exponent
+    // 1, which is how the FPU interprets it.
+    return int64_t(uint64_t(bits >> exp_shift) & unsigned(exp_mask)) |
+           int64_t(float_traits::digits == 64 &&
+                   (uint64_t(bits >> num_sig_bits) & (exp_mask << 1 | 1)) == 1);
   }
   static constexpr auto is_normal(int64_t bin_exp) noexcept -> bool {
     // Fold subnormal/zero (exp 0) and inf/nan (exp exp_mask) into one check.
@@ -708,7 +739,7 @@ template <typename T> constexpr uint32_t pow10_data<T>::pow5[];
 
 // Computes the 128-bit significand of 10**exp rounded down using method by
 // Dougall Johnson.
-inline FMT_ZMIJ_CONSTEXPR auto compute_pow10(int exp) noexcept -> uint128 {
+inline FMT_CONSTEXPR auto compute_pow10(int exp) noexcept -> uint128 {
   using data = pow10_data<>;
   constexpr int min_exp = -307;
   constexpr int stride = sizeof(data::minor) / sizeof(*data::minor);
@@ -740,8 +771,7 @@ inline FMT_ZMIJ_CONSTEXPR auto compute_pow10(int exp) noexcept -> uint128 {
 // 10^dec_exp puts the decimal point in different bit positions:
 //   3 * 2**59 / 100 = 1.72...e+16  (needs shift = 1 + 1)
 //   3 * 2**60 / 100 = 3.45...e+16  (needs shift = 2 + 1)
-inline FMT_ZMIJ_CONSTEXPR auto compute_exp_shift(int bin_exp,
-                                                 int dec_exp) noexcept
+inline FMT_CONSTEXPR auto compute_exp_shift(int bin_exp, int dec_exp) noexcept
     -> signed char {
   assert(dec_exp >= -350 && dec_exp <= 350);
   // log2_pow10_sig = round(log2(10) * 2**log2_pow10_exp) + 1
@@ -754,8 +784,8 @@ inline FMT_ZMIJ_CONSTEXPR auto compute_exp_shift(int bin_exp,
 
 // Converts the nonzero finite binary value bin_sig * 2**bin_exp using yy.
 template <typename Float>
-inline FMT_ZMIJ_CONSTEXPR20 auto to_decimal(uint64_t bin_sig,
-                                            int bin_exp) noexcept -> dec_fp<> {
+inline FMT_CONSTEXPR20 auto to_decimal(uint64_t bin_sig, int bin_exp) noexcept
+    -> dec_fp<> {
   assert(bin_sig != 0);
   constexpr uint64_t implicit_bit = float_traits<Float>::implicit_bit;
   bool irregular = bin_sig == implicit_bit;
@@ -793,15 +823,15 @@ inline FMT_ZMIJ_CONSTEXPR20 auto to_decimal(uint64_t bin_sig,
   return {round_d0 || round_u0 ? dec_ten : dec_one, dec_exp, false};
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto copy_n(char* out, const char* in,
-                                        size_t count) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto copy_n(char* out, const char* in,
+                                   size_t count) noexcept -> char* {
   for (size_t i = 0; i < count; ++i) *out++ = *in++;
   return out;
 }
 
 // Divides x by 10 in place and returns the remainder.
 inline auto divmod10(uint128_t& x) noexcept -> uint64_t {
-#if FMT_ZMIJ_USE_INT128
+#if FMT_USE_INT128
   uint64_t r = uint64_t(x % 10);
   x /= 10;
   return r;
@@ -824,8 +854,7 @@ struct bigint {
   int max_limbs;      // Available limbs in `limbs`.
 
   // Callers must size `max_limbs` for the largest value the number will reach.
-  FMT_ZMIJ_CONSTEXPR bigint(uint128_t value, uint32_t* buffer,
-                            int size) noexcept
+  FMT_CONSTEXPR bigint(uint128_t value, uint32_t* buffer, int size) noexcept
       : limbs(buffer), max_limbs(size) {
     uint64_t lo = uint64_t(value), hi = uint64_t(value >> 64);
     limbs[0] = uint32_t(lo);
@@ -837,12 +866,12 @@ struct bigint {
     trim();
   }
 
-  FMT_ZMIJ_CONSTEXPR void trim() noexcept {
+  FMT_CONSTEXPR void trim() noexcept {
     while (num_limbs > 0 && limbs[num_limbs - 1] == 0) --num_limbs;
   }
 
   // Shifts left by `n`.
-  FMT_ZMIJ_CONSTEXPR void shl(int n) noexcept {
+  FMT_CONSTEXPR void shl(int n) noexcept {
     assert(n >= 0);
     if (num_limbs == 0) return;
     int limb_shift = n >> 5, bit_shift = n & 31;
@@ -864,7 +893,7 @@ struct bigint {
   }
 
   // Divides by 10**9 in place and returns the remainder.
-  FMT_ZMIJ_CONSTEXPR auto divmod_1e9() noexcept -> uint32_t {
+  FMT_CONSTEXPR auto divmod_1e9() noexcept -> uint32_t {
     uint64_t rem = 0;
     for (int i = num_limbs - 1; i >= 0; --i) {
       uint64_t div = rem << 32 | limbs[i];
@@ -876,7 +905,7 @@ struct bigint {
   }
 
   // Multiplies in place by a nonzero `factor`.
-  FMT_ZMIJ_CONSTEXPR void mul(uint32_t factor) noexcept {
+  FMT_CONSTEXPR void mul(uint32_t factor) noexcept {
     assert(factor != 0);
     uint64_t carry = 0;
     for (int i = 0; i < num_limbs; ++i) {
@@ -890,7 +919,7 @@ struct bigint {
   }
 
   // Multiplies in place by 5**n.
-  FMT_ZMIJ_CONSTEXPR void mul_pow5(int n) noexcept {
+  FMT_CONSTEXPR void mul_pow5(int n) noexcept {
     assert(n >= 0);
     while (n >= 13) {  // 5**13 is the largest power of five below 2**32.
       mul(1220703125u);
@@ -902,8 +931,7 @@ struct bigint {
 
 // Emits n's decimal digits (most significant first) ending at `end`, consuming
 // n, and returns a pointer to the first (most significant) digit.
-inline FMT_ZMIJ_CONSTEXPR auto write_digits(bigint n, char* end) noexcept
-    -> char* {
+inline FMT_CONSTEXPR auto write_digits(bigint n, char* end) noexcept -> char* {
   char* p = end;
   uint32_t group = n.divmod_1e9();
   while (n.num_limbs != 0) {  // Lower groups keep all 9 digits.
@@ -917,8 +945,8 @@ inline FMT_ZMIJ_CONSTEXPR auto write_digits(bigint n, char* end) noexcept
 }
 
 // Returns true if any character in [first, last) is not '0'.
-inline FMT_ZMIJ_CONSTEXPR auto any_nonzero(const char* first,
-                                           const char* last) noexcept -> bool {
+inline FMT_CONSTEXPR auto any_nonzero(const char* first,
+                                      const char* last) noexcept -> bool {
   for (; first < last; ++first)
     if (*first != '0') return true;
   return false;
@@ -950,9 +978,8 @@ auto write_big(char* out, size_t n, Float value) noexcept -> size_t;
 // the first `n` chars, and 0 on allocation failure (only possible for long
 // double).
 template <typename Float>
-FMT_ZMIJ_CONSTEXPR20 auto write_big(char* out, size_t n, Float value,
-                                    int precision, format fmt) noexcept
-    -> size_t;
+FMT_CONSTEXPR20 auto write_big(char* out, size_t n, Float value, int precision,
+                               format fmt) noexcept -> size_t;
 template <>
 inline auto write_big(char* out, size_t n, float value, int precision,
                       format fmt) noexcept -> size_t {
@@ -971,7 +998,7 @@ auto write_fixed(char* buffer, Float value, int precision) noexcept -> char*;
 
 // Writes the decimal exponent as 'e', a sign and at least two digits, up to
 // four (e.g. e+05 or e+4932, enough for extended long double).
-inline FMT_ZMIJ_CONSTEXPR auto write_big_exp(char* buffer, int dec_exp) noexcept
+inline FMT_CONSTEXPR auto write_big_exp(char* buffer, int dec_exp) noexcept
     -> char* {
   *buffer++ = 'e';
   *buffer++ = dec_exp >= 0 ? '+' : '-';
@@ -994,18 +1021,18 @@ struct writer {
   size_t count;  // total chars, including any dropped past `end`
 
   // The write functions return `count`, the running total of requested chars.
-  FMT_ZMIJ_INLINE FMT_ZMIJ_CONSTEXPR auto write(char c) noexcept -> size_t {
+  FMT_INLINE FMT_CONSTEXPR auto write(char c) noexcept -> size_t {
     if (out < end) *out++ = c;
     return ++count;
   }
   // Copies s[0..n), or n zeros if `s` is null, during constant evaluation.
   // Compares with `end` rather than subtracting: GCC rejects `end - out` when
   // `out` is a row of a 2D array.
-  FMT_ZMIJ_CONSTEXPR20 void put(const char* s, int n) noexcept {
+  FMT_CONSTEXPR20 void put(const char* s, int n) noexcept {
     for (int i = 0; i < n && out < end; ++i) *out++ = s ? s[i] : '0';
   }
   // Copies at most `end - out` chars of `s[0..n)`; `n` must be non-negative.
-  FMT_ZMIJ_INLINE FMT_ZMIJ_CONSTEXPR20 auto write(const char* s, int n) noexcept
+  FMT_INLINE FMT_CONSTEXPR20 auto write(const char* s, int n) noexcept
       -> size_t {
     assert(n >= 0);
     if (zmij::detail::is_constant_evaluated()) {
@@ -1018,8 +1045,7 @@ struct writer {
     return count += size_t(n);
   }
   // Writes at most `end - out` copies of '0'; `n` must be non-negative.
-  FMT_ZMIJ_INLINE FMT_ZMIJ_CONSTEXPR20 auto write_zeros(int n) noexcept
-      -> size_t {
+  FMT_INLINE FMT_CONSTEXPR20 auto write_zeros(int n) noexcept -> size_t {
     assert(n >= 0);
     if (zmij::detail::is_constant_evaluated()) {
       put(nullptr, n);
@@ -1035,10 +1061,10 @@ struct writer {
 // Emits the digit run digits[0..num_digits) with the decimal point placed per
 // lead_exp, in fixed or scientific notation. Fixed pads to decimal_places
 // fractional digits; scientific appends num_tail_zeros to the fraction.
-inline FMT_ZMIJ_CONSTEXPR20 auto write_number(writer& w, const char* digits,
-                                              int num_digits, int lead_exp,
-                                              bool fixed, int decimal_places,
-                                              int num_tail_zeros) noexcept
+inline FMT_CONSTEXPR20 auto write_number(writer& w, const char* digits,
+                                         int num_digits, int lead_exp,
+                                         bool fixed, int decimal_places,
+                                         int num_tail_zeros) noexcept
     -> size_t {
   if (!fixed) {
     // Emit scientific notation d.ddde±XX.
@@ -1077,9 +1103,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_number(writer& w, const char* digits,
 // evaluation, into `out`, truncating after `n` chars. Returns the total length
 // the result would need.
 template <typename Float>
-inline FMT_ZMIJ_CONSTEXPR20 auto write_constexpr(char* out, size_t n,
-                                                 Float value) noexcept
-    -> size_t {
+inline FMT_CONSTEXPR20 auto write_constexpr(char* out, size_t n,
+                                            Float value) noexcept -> size_t {
   using traits = float_traits<Float>;
   auto bits = traits::to_bits(value);
   auto raw_exp = int(traits::get_exp(bits));
@@ -1113,11 +1138,10 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_constexpr(char* out, size_t n,
                       num_digits - lead_exp - 1, 0);
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto write_big(writer& w, bigint num, int bin_exp,
-                                           int precision, char* digits,
-                                           int digits_size,
-                                           zmij::format fmt) noexcept
-    -> size_t {
+inline FMT_CONSTEXPR20 auto write_big(writer& w, bigint num, int bin_exp,
+                                      int precision, char* digits,
+                                      int digits_size,
+                                      zmij::format fmt) noexcept -> size_t {
   bool general = fmt == zmij::format::general;
   bool fixed = fmt == zmij::format::fixed;
   assert(precision >= general);
@@ -1199,9 +1223,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_big(writer& w, bigint num, int bin_exp,
 }
 
 template <typename Float>
-FMT_ZMIJ_CONSTEXPR20 auto write_big(char* out, size_t n, Float value,
-                                    int precision, format fmt) noexcept
-    -> size_t {
+FMT_CONSTEXPR20 auto write_big(char* out, size_t n, Float value, int precision,
+                               format fmt) noexcept -> size_t {
   using traits = float_traits<Float>;
   auto bits = traits::to_bits(value);
   auto bin_exp = traits::get_exp(bits);
@@ -1210,7 +1233,7 @@ FMT_ZMIJ_CONSTEXPR20 auto write_big(char* out, size_t n, Float value,
   writer w = {out, out + n, 0};
   if (traits::is_negative(bits)) w.write('-');
 
-  if (!traits::is_normal(bin_exp)) [[FMT_ZMIJ_UNLIKELY]] {
+  if FMT_ZMIJ_UNLIKELY (!traits::is_normal(bin_exp)) {
     if (bin_exp != 0)  // inf or nan
       return w.write(bin_sig != 0 ? "nan" : "inf", 3);
     bin_exp = 1;  // subnormal or zero
@@ -1242,8 +1265,8 @@ FMT_ZMIJ_CONSTEXPR20 auto write_big(char* out, size_t n, Float value,
 }
 
 // Writes chars `a` and `b` to `out` and returns the position after them.
-FMT_ZMIJ_INLINE FMT_ZMIJ_CONSTEXPR20 auto write2(char* out, char a,
-                                                 char b) noexcept -> char* {
+FMT_INLINE FMT_CONSTEXPR20 auto write2(char* out, char a, char b) noexcept
+    -> char* {
   if (zmij::detail::is_constant_evaluated()) {
     out[0] = a;
     out[1] = b;
@@ -1256,8 +1279,8 @@ FMT_ZMIJ_INLINE FMT_ZMIJ_CONSTEXPR20 auto write2(char* out, char a,
 }
 
 // Writes "inf"/"nan" with one 4-byte store, so the buffer must hold 4 bytes.
-inline FMT_ZMIJ_CONSTEXPR20 auto write_inf_nan(char* buffer,
-                                               bool is_nan) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write_inf_nan(char* buffer, bool is_nan) noexcept
+    -> char* {
   if (zmij::detail::is_constant_evaluated())
     return zmij::detail::copy_n(buffer, is_nan ? "nan" : "inf", 3);
   memcpy(buffer, is_nan ? "nan" : "inf", 4);
@@ -1265,8 +1288,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_inf_nan(char* buffer,
 }
 
 // Writes the binary exponent as 'p', a sign and at least one digit (e.g. p+3).
-inline FMT_ZMIJ_CONSTEXPR20 auto write_hex_exp(char* buffer,
-                                               int bin_exp) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write_hex_exp(char* buffer, int bin_exp) noexcept
+    -> char* {
   buffer = write2(buffer, 'p', bin_exp < 0 ? '-' : '+');
   unsigned abs_exp = unsigned(bin_exp < 0 ? -bin_exp : bin_exp);
   char digits[8];
@@ -1283,8 +1306,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_hex_exp(char* buffer,
 }
 
 template <typename Float, typename UInt>
-FMT_ZMIJ_INLINE FMT_ZMIJ_CONSTEXPR20 void normalize(UInt& bin_sig,
-                                                    int64_t& bin_exp) noexcept {
+FMT_INLINE FMT_CONSTEXPR20 void normalize(UInt& bin_sig,
+                                          int64_t& bin_exp) noexcept {
   // clz counts from the top of its operand, so measure from that width.
   int lz, width;
   if (sizeof(UInt) > 8) {
@@ -1305,8 +1328,8 @@ FMT_ZMIJ_INLINE FMT_ZMIJ_CONSTEXPR20 void normalize(UInt& bin_sig,
 // its shortest form, e.g. -0x1.8p+1. If `prefix` is false the leading "0x" is
 // omitted (e.g. -1.8p+1).
 template <typename Float>
-FMT_ZMIJ_CONSTEXPR20 auto write_hex(char* buffer, Float value,
-                                    bool prefix = true) noexcept -> char* {
+FMT_CONSTEXPR20 auto write_hex(char* buffer, Float value,
+                               bool prefix = true) noexcept -> char* {
   using traits = float_traits<Float>;
   auto bits = traits::to_bits(value);
   auto bin_exp = traits::get_exp(bits);
@@ -1316,7 +1339,7 @@ FMT_ZMIJ_CONSTEXPR20 auto write_hex(char* buffer, Float value,
   buffer += traits::is_negative(bits);
 
   bool zero = false;
-  if (!traits::is_normal(bin_exp)) [[FMT_ZMIJ_UNLIKELY]] {
+  if FMT_ZMIJ_UNLIKELY (!traits::is_normal(bin_exp)) {
     if (bin_exp != 0) return write_inf_nan(buffer, bin_sig != 0);
     zero = bin_sig == 0;
     if (zero)
@@ -1391,10 +1414,9 @@ constexpr auto clamp_end(char* out, size_t size, size_t n) noexcept -> char* {
 
 // Copies the result in [`buffer`, `end`) to `out`, truncating after `n` chars,
 // and returns the past-the-end pointer.
-inline FMT_ZMIJ_CONSTEXPR20 auto copy_clamped(char* out, size_t n,
-                                              const char* buffer,
-                                              const char* end) noexcept
-    -> char* {
+inline FMT_CONSTEXPR20 auto copy_clamped(char* out, size_t n,
+                                         const char* buffer,
+                                         const char* end) noexcept -> char* {
   size_t size = size_t(end - buffer);
   if (is_constant_evaluated()) return copy_n(out, buffer, size < n ? size : n);
   memcpy(out, buffer, size < n ? size : n);
@@ -1450,8 +1472,8 @@ template <> struct buffer_sizes<long_double> {
 ///
 /// Returns a pointer past the last character written; if the representation
 /// exceeds `n` characters, only the first `n` are written.
-inline FMT_ZMIJ_CONSTEXPR20 auto write(char* out, size_t n,
-                                       double value) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write(char* out, size_t n, double value) noexcept
+    -> char* {
   if (detail::is_constant_evaluated())
     return detail::clamp_end(out, detail::write_constexpr(out, n, value), n);
   char buffer[double_buffer_size];
@@ -1459,8 +1481,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write(char* out, size_t n,
   return detail::copy_clamped(out, n, buffer, detail::write(buffer, value));
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto write(char* out, size_t n,
-                                       float value) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write(char* out, size_t n, float value) noexcept
+    -> char* {
   if (detail::is_constant_evaluated())
     return detail::clamp_end(out, detail::write_constexpr(out, n, value), n);
   char buffer[float_buffer_size];
@@ -1480,10 +1502,8 @@ inline auto write(char* out, size_t n, long_double value) noexcept -> char* {
 /// Returns a pointer past the last character written; if the representation
 /// exceeds `n` characters, only the first `n` are written. The `long double`
 /// overload returns nullptr on allocation failure.
-inline FMT_ZMIJ_CONSTEXPR20 auto write_scientific(char* out, size_t n,
-                                                  double value,
-                                                  int precision) noexcept
-    -> char* {
+inline FMT_CONSTEXPR20 auto write_scientific(char* out, size_t n, double value,
+                                             int precision) noexcept -> char* {
   if (precision < 0) precision = 6;
   if (precision >= 18 || detail::is_constant_evaluated()) {
     auto size = detail::write_big(out, n, value, precision, format::scientific);
@@ -1496,10 +1516,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_scientific(char* out, size_t n,
       out, n, buffer, detail::write_scientific(buffer, value, precision + 1));
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto write_scientific(char* out, size_t n,
-                                                  float value,
-                                                  int precision) noexcept
-    -> char* {
+inline FMT_CONSTEXPR20 auto write_scientific(char* out, size_t n, float value,
+                                             int precision) noexcept -> char* {
   if (precision < 0) precision = 6;
   if (precision >= 18 || detail::is_constant_evaluated()) {
     auto size =
@@ -1531,10 +1549,8 @@ inline auto write_scientific(char* out, size_t n, long_double value,
 /// Returns a pointer past the last character written; if the representation
 /// exceeds `n` characters, only the first `n` are written. The `long double`
 /// overload returns nullptr on allocation failure.
-inline FMT_ZMIJ_CONSTEXPR20 auto write_general(char* out, size_t n,
-                                               double value,
-                                               int precision) noexcept
-    -> char* {
+inline FMT_CONSTEXPR20 auto write_general(char* out, size_t n, double value,
+                                          int precision) noexcept -> char* {
   if (precision <= 1) precision = precision < 0 ? 6 : 1;
   if (precision > 18 || detail::is_constant_evaluated()) {
     auto size = detail::write_big(out, n, value, precision, format::general);
@@ -1546,9 +1562,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_general(char* out, size_t n,
                               detail::write_general(buffer, value, precision));
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto write_general(char* out, size_t n, float value,
-                                               int precision) noexcept
-    -> char* {
+inline FMT_CONSTEXPR20 auto write_general(char* out, size_t n, float value,
+                                          int precision) noexcept -> char* {
   if (precision <= 1) precision = precision < 0 ? 6 : 1;
   if (precision > 18 || detail::is_constant_evaluated()) {
     auto size =
@@ -1578,8 +1593,8 @@ inline auto write_general(char* out, size_t n, long_double value,
 /// Returns a pointer past the last character written; if the representation
 /// exceeds `n` characters, only the first `n` are written. The `long double`
 /// overload returns nullptr on allocation failure.
-inline FMT_ZMIJ_CONSTEXPR20 auto write_fixed(char* out, size_t n, double value,
-                                             int precision) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write_fixed(char* out, size_t n, double value,
+                                        int precision) noexcept -> char* {
   if (precision < 0) precision = 6;
   if (precision > 18 || detail::is_constant_evaluated()) {
     auto size = detail::write_big(out, n, value, precision, format::fixed);
@@ -1591,8 +1606,8 @@ inline FMT_ZMIJ_CONSTEXPR20 auto write_fixed(char* out, size_t n, double value,
                               detail::write_fixed(buffer, value, precision));
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto write_fixed(char* out, size_t n, float value,
-                                             int precision) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write_fixed(char* out, size_t n, float value,
+                                        int precision) noexcept -> char* {
   if (precision < 0) precision = 6;
   if (precision > 18 || detail::is_constant_evaluated()) {
     auto size =
@@ -1619,15 +1634,15 @@ inline auto write_fixed(char* out, size_t n, long_double value,
 ///
 /// Returns a pointer past the last character written; if the representation
 /// exceeds `n` characters, only the first `n` are written.
-inline FMT_ZMIJ_CONSTEXPR20 auto write_hex(char* out, size_t n,
-                                           double value) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write_hex(char* out, size_t n,
+                                      double value) noexcept -> char* {
   char buffer[buffer_sizes<double>::hex];
   if (n >= sizeof(buffer)) return detail::write_hex(out, value);
   return detail::copy_clamped(out, n, buffer, detail::write_hex(buffer, value));
 }
 
-inline FMT_ZMIJ_CONSTEXPR20 auto write_hex(char* out, size_t n,
-                                           float value) noexcept -> char* {
+inline FMT_CONSTEXPR20 auto write_hex(char* out, size_t n, float value) noexcept
+    -> char* {
   return write_hex(out, n, double(value));
 }
 
@@ -1639,63 +1654,12 @@ inline auto write_hex(char* out, size_t n, long_double value) noexcept
 }
 
 }  // namespace zmij
-FMT_END_NAMESPACE
-
-FMT_BEGIN_NAMESPACE
 
 template <typename Char, typename Traits, typename Allocator>
 struct is_contiguous<std::basic_string<Char, Traits, Allocator>>
     : std::true_type {};
 
 namespace detail {
-
-// __builtin_clz is broken in clang with Microsoft codegen:
-// https://github.com/fmtlib/fmt/issues/519.
-#if !FMT_MSC_VERSION
-#  if FMT_HAS_BUILTIN(__builtin_clz) || FMT_GCC_VERSION || FMT_ICC_VERSION
-#    define FMT_BUILTIN_CLZ(n) __builtin_clz(n)
-#  endif
-#  if FMT_HAS_BUILTIN(__builtin_clzll) || FMT_GCC_VERSION || FMT_ICC_VERSION
-#    define FMT_BUILTIN_CLZLL(n) __builtin_clzll(n)
-#  endif
-#endif
-
-// Some compilers masquerade as both MSVC and GCC but otherwise support
-// __builtin_clz and __builtin_clzll, so only define FMT_BUILTIN_CLZ using the
-// MSVC intrinsics if the clz and clzll builtins are not available.
-#if FMT_MSC_VERSION && !defined(FMT_BUILTIN_CLZLL)
-// Avoid Clang with Microsoft CodeGen's -Wunknown-pragmas warning.
-#  ifndef __clang__
-#    pragma intrinsic(_BitScanReverse)
-#    ifdef _WIN64
-#      pragma intrinsic(_BitScanReverse64)
-#    endif
-#  endif
-
-inline auto clz(uint32_t x) -> int {
-  FMT_ASSERT(x != 0, "");
-  unsigned long r = 0;
-  _BitScanReverse(&r, x);
-  return 31 ^ static_cast<int>(r);
-}
-#  define FMT_BUILTIN_CLZ(n) detail::clz(n)
-
-inline auto clzll(uint64_t x) -> int {
-  FMT_ASSERT(x != 0, "");
-  unsigned long r = 0;
-#  ifdef _WIN64
-  _BitScanReverse64(&r, x);
-#  else
-  // Scan the high 32 bits.
-  if (_BitScanReverse(&r, static_cast<uint32_t>(x >> 32)))
-    return 63 ^ static_cast<int>(r + 32);
-  // Scan the low 32 bits.
-  _BitScanReverse(&r, static_cast<uint32_t>(x));
-#  endif
-  return 63 ^ static_cast<int>(r);
-}
-#  define FMT_BUILTIN_CLZLL(n) detail::clzll(n)
-#endif  // FMT_MSC_VERSION && !defined(FMT_BUILTIN_CLZLL)
 
 FMT_CONSTEXPR inline void abort_fuzzing_if(bool condition) {
   ignore_unused(condition);
@@ -1735,129 +1699,6 @@ FMT_CONSTEXPR20 auto bit_cast(const From& from) -> To {
   return to;
 }
 
-inline auto is_big_endian() -> bool {
-#ifdef _WIN32
-  return false;
-#elif defined(__BIG_ENDIAN__)
-  return true;
-#elif defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__)
-  return __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__;
-#else
-  struct bytes {
-    char data[sizeof(int)];
-  };
-  return bit_cast<bytes>(1).data[0] == 0;
-#endif
-}
-
-class uint128 {
- private:
-  uint64_t lo_, hi_;
-
- public:
-  constexpr uint128(uint64_t hi, uint64_t lo) : lo_(lo), hi_(hi) {}
-  constexpr uint128(uint64_t value = 0) : lo_(value), hi_(0) {}
-
-  template <typename T, FMT_ENABLE_IF(std::is_integral<T>::value)>
-  constexpr explicit operator T() const {
-    return static_cast<T>(lo_);
-  }
-
-  friend constexpr auto operator==(const uint128& lhs, const uint128& rhs)
-      -> bool {
-    return lhs.hi_ == rhs.hi_ && lhs.lo_ == rhs.lo_;
-  }
-  friend constexpr auto operator!=(const uint128& lhs, const uint128& rhs)
-      -> bool {
-    return !(lhs == rhs);
-  }
-  friend constexpr auto operator>(const uint128& lhs, const uint128& rhs)
-      -> bool {
-    return lhs.hi_ != rhs.hi_ ? lhs.hi_ > rhs.hi_ : lhs.lo_ > rhs.lo_;
-  }
-  friend constexpr auto operator|(const uint128& lhs, const uint128& rhs)
-      -> uint128 {
-    return {lhs.hi_ | rhs.hi_, lhs.lo_ | rhs.lo_};
-  }
-  friend constexpr auto operator&(const uint128& lhs, const uint128& rhs)
-      -> uint128 {
-    return {lhs.hi_ & rhs.hi_, lhs.lo_ & rhs.lo_};
-  }
-  friend constexpr auto operator~(const uint128& n) -> uint128 {
-    return {~n.hi_, ~n.lo_};
-  }
-  friend FMT_CONSTEXPR auto operator+(const uint128& lhs, const uint128& rhs)
-      -> uint128 {
-    auto result = uint128(lhs);
-    result += rhs;
-    return result;
-  }
-  friend FMT_CONSTEXPR auto operator*(const uint128& lhs, uint32_t rhs)
-      -> uint128 {
-    FMT_ASSERT(lhs.hi_ == 0, "");
-    uint64_t hi = (lhs.lo_ >> 32) * rhs;
-    uint64_t lo = (lhs.lo_ & ~uint32_t()) * rhs;
-    uint64_t new_lo = (hi << 32) + lo;
-    return {(hi >> 32) + (new_lo < lo ? 1 : 0), new_lo};
-  }
-  friend constexpr auto operator-(const uint128& lhs, uint64_t rhs) -> uint128 {
-    return {lhs.hi_ - (lhs.lo_ < rhs ? 1 : 0), lhs.lo_ - rhs};
-  }
-  FMT_CONSTEXPR auto operator>>(int shift) const -> uint128 {
-    if (shift == 0) return *this;
-    if (shift == 64) return {0, hi_};
-    if (shift > 64) return uint128(0, hi_) >> (shift - 64);
-    return {hi_ >> shift, (hi_ << (64 - shift)) | (lo_ >> shift)};
-  }
-  FMT_CONSTEXPR auto operator<<(int shift) const -> uint128 {
-    if (shift == 0) return *this;
-    if (shift == 64) return {lo_, 0};
-    if (shift > 64) return uint128(lo_, 0) << (shift - 64);
-    return {hi_ << shift | (lo_ >> (64 - shift)), (lo_ << shift)};
-  }
-  FMT_CONSTEXPR auto operator>>=(int shift) -> uint128& {
-    return *this = *this >> shift;
-  }
-  FMT_CONSTEXPR void operator+=(uint128 n) {
-    uint64_t new_lo = lo_ + n.lo_;
-    uint64_t new_hi = hi_ + n.hi_ + (new_lo < lo_ ? 1 : 0);
-    FMT_ASSERT(new_hi >= hi_, "");
-    lo_ = new_lo;
-    hi_ = new_hi;
-  }
-  FMT_CONSTEXPR void operator&=(uint128 n) {
-    lo_ &= n.lo_;
-    hi_ &= n.hi_;
-  }
-
-  FMT_CONSTEXPR20 auto operator+=(uint64_t n) noexcept -> uint128& {
-    if (is_constant_evaluated()) {
-      lo_ += n;
-      hi_ += (lo_ < n ? 1 : 0);
-      return *this;
-    }
-#if FMT_HAS_BUILTIN(__builtin_addcll) && !defined(__ibmxl__)
-    ullong carry;
-    lo_ = __builtin_addcll(lo_, n, 0, &carry);
-    hi_ += carry;
-#elif FMT_HAS_BUILTIN(__builtin_ia32_addcarryx_u64) && !defined(__ibmxl__)
-    ullong result;
-    auto carry = __builtin_ia32_addcarryx_u64(0, lo_, n, &result);
-    lo_ = result;
-    hi_ += carry;
-#elif defined(_MSC_VER) && defined(_M_AMD64)
-    auto carry = _addcarry_u64(0, lo_, n, &lo_);
-    _addcarry_u64(carry, hi_, 0, &hi_);
-#else
-    lo_ += n;
-    hi_ += (lo_ < n ? 1 : 0);
-#endif
-    return *this;
-  }
-};
-
-using uint128_t = conditional_t<FMT_USE_INT128, native_uint128, uint128>;
-
 #ifdef UINTPTR_MAX
 using uintptr_t = ::uintptr_t;
 #else
@@ -1877,8 +1718,8 @@ template <> constexpr auto num_bits<native_int128>() -> int { return 128; }
 template <> constexpr auto num_bits<native_uint128>() -> int { return 128; }
 template <> constexpr auto num_bits<uint128>() -> int { return 128; }
 
-// A heterogeneous bit_cast used for converting 96-bit long double to uint128_t
-// and 128-bit pointers to uint128.
+// A heterogeneous bit_cast used for converting pointers to uint128_t on
+// systems without uintptr_t.
 template <typename To, typename From, FMT_ENABLE_IF(sizeof(To) > sizeof(From))>
 inline auto bit_cast(const From& from) -> To {
   constexpr auto size = static_cast<int>(sizeof(From) / sizeof(unsigned short));
@@ -1886,7 +1727,7 @@ inline auto bit_cast(const From& from) -> To {
     unsigned short value[static_cast<unsigned>(size)];
   } data = bit_cast<data_t>(from);
   auto result = To();
-  if (is_big_endian()) {
+  if (is_big_endian) {
     for (int i = 0; i < size; ++i)
       result = (result << num_bits<unsigned short>()) | data.value[i];
   } else {
@@ -1894,21 +1735,6 @@ inline auto bit_cast(const From& from) -> To {
       result = (result << num_bits<unsigned short>()) | data.value[i];
   }
   return result;
-}
-
-template <typename UInt>
-FMT_CONSTEXPR20 inline auto countl_zero_fallback(UInt n) -> int {
-  int lz = 0;
-  constexpr UInt msb_mask = static_cast<UInt>(1) << (num_bits<UInt>() - 1);
-  for (; (n & msb_mask) == 0; n <<= 1) lz++;
-  return lz;
-}
-
-FMT_CONSTEXPR20 inline auto countl_zero(uint32_t n) -> int {
-#ifdef FMT_BUILTIN_CLZ
-  if (!is_constant_evaluated()) return FMT_BUILTIN_CLZ(n);
-#endif
-  return countl_zero_fallback(n);
 }
 
 FMT_INLINE void assume(bool condition) {
@@ -2322,24 +2148,6 @@ using is_integer =
                   !std::is_same<T, char>::value &&
                   !std::is_same<T, wchar_t>::value>;
 
-#if defined(FMT_USE_FLOAT128)
-// Use the provided definition.
-#elif FMT_CLANG_VERSION >= 309 && FMT_HAS_INCLUDE(<quadmath.h>)
-#  define FMT_USE_FLOAT128 1
-#elif FMT_GCC_VERSION && defined(_GLIBCXX_USE_FLOAT128) && \
-    !defined(__STRICT_ANSI__)
-#  define FMT_USE_FLOAT128 1
-#else
-#  define FMT_USE_FLOAT128 0
-#endif
-#if FMT_USE_FLOAT128
-using float128 = __float128;
-#else
-struct float128 {};
-#endif
-
-template <typename T> using is_float128 = std::is_same<T, float128>;
-
 template <typename T> struct is_floating_point : std::is_floating_point<T> {};
 template <> struct is_floating_point<float128> : std::true_type {};
 
@@ -2719,12 +2527,11 @@ template <typename T> FMT_CONSTEXPR auto count_digits_fallback(T n) -> int {
     count += 4;
   }
 }
-#ifdef FMT_BUILTIN_CLZLL
 // It is a separate function rather than a part of count_digits to workaround
 // the lack of static constexpr in constexpr functions.
 inline auto do_count_digits(uint64_t n) -> int {
   // This has comparable performance to the version by Kendall Willets
-  // (https://github.com/fmtlib/format-benchmark/blob/master/digits10)
+  // (https://github.com/fmtlib/format-benchmark/tree/master/src/digits10)
   // but uses smaller tables.
   // Maps bsr(n) to ceil(log10(pow(2, bsr(n) + 1) - 1)).
   static constexpr uint8_t bsr2log10[] = {
@@ -2732,30 +2539,25 @@ inline auto do_count_digits(uint64_t n) -> int {
       6,  6,  6,  7,  7,  7,  7,  8,  8,  8,  9,  9,  9,  10, 10, 10,
       10, 11, 11, 11, 12, 12, 12, 13, 13, 13, 13, 14, 14, 14, 15, 15,
       15, 16, 16, 16, 16, 17, 17, 17, 18, 18, 18, 19, 19, 19, 19, 20};
-  auto t = bsr2log10[FMT_BUILTIN_CLZLL(n | 1) ^ 63];
+  auto t = bsr2log10[clz(n | 1) ^ 63];
   static constexpr uint64_t zero_or_powers_of_10[] = {
       0, 0, FMT_POWERS_OF_10(1U), FMT_POWERS_OF_10(1000000000ULL),
       10000000000000000000ULL};
   return t - (n < zero_or_powers_of_10[t]);
 }
-#endif
 
 // Returns the number of decimal digits in n. Leading zeros are not counted
 // except for n == 0 in which case count_digits returns 1.
 FMT_CONSTEXPR20 inline auto count_digits(uint64_t n) -> int {
-#ifdef FMT_BUILTIN_CLZLL
   if (!is_constant_evaluated() && !FMT_OPTIMIZE_SIZE) return do_count_digits(n);
-#endif
   return count_digits_fallback(n);
 }
 
 // Counts the number of digits in n. BITS = log2(radix).
 template <int BITS, typename UInt>
 FMT_CONSTEXPR auto count_digits(UInt n) -> int {
-#ifdef FMT_BUILTIN_CLZ
   if (!is_constant_evaluated() && num_bits<UInt>() == 32)
-    return (FMT_BUILTIN_CLZ(static_cast<uint32_t>(n) | 1) ^ 31) / BITS + 1;
-#endif
+    return (clz(static_cast<uint32_t>(n) | 1) ^ 31) / BITS + 1;
   // Lambda avoids unreachable code warnings from NVHPC.
   return [](UInt m) {
     int num_digits = 0;
@@ -2766,13 +2568,12 @@ FMT_CONSTEXPR auto count_digits(UInt n) -> int {
   }(n);
 }
 
-#ifdef FMT_BUILTIN_CLZ
 // It is a separate function rather than a part of count_digits to workaround
 // the lack of static constexpr in constexpr functions.
 FMT_INLINE auto do_count_digits(uint32_t n) -> int {
 // An optimization by Kendall Willets from https://bit.ly/3uOIQrB.
 // This increments the upper 32 bits (log10(T) - 1) when >= T is added.
-#  define FMT_INC(T) (((sizeof(#T) - 1ull) << 32) - T)
+#define FMT_INC(T) (((sizeof(#T) - 1ull) << 32) - T)
   static constexpr uint64_t table[] = {
       FMT_INC(0),          FMT_INC(0),          FMT_INC(0),           // 8
       FMT_INC(10),         FMT_INC(10),         FMT_INC(10),          // 64
@@ -2786,16 +2587,13 @@ FMT_INLINE auto do_count_digits(uint32_t n) -> int {
       FMT_INC(1000000000), FMT_INC(1000000000), FMT_INC(1000000000),  // 1024M
       FMT_INC(1000000000), FMT_INC(1000000000)                        // 4B
   };
-  auto inc = table[FMT_BUILTIN_CLZ(n | 1) ^ 31];
+  auto inc = table[clz(n | 1) ^ 31];
   return static_cast<int>((n + inc) >> 32);
 }
-#endif
 
 // Optional version of count_digits for better performance on 32-bit platforms.
 FMT_CONSTEXPR20 inline auto count_digits(uint32_t n) -> int {
-#ifdef FMT_BUILTIN_CLZ
   if (!is_constant_evaluated() && !FMT_OPTIMIZE_SIZE) return do_count_digits(n);
-#endif
   return count_digits_fallback(n);
 }
 
@@ -3009,7 +2807,7 @@ FMT_CONSTEXPR auto format_decimal(OutputIt out, UInt value, int num_digits)
     return out;
   }
   // Buffer is large enough to hold all digits (digits10 + 1).
-  char buffer[digits10<UInt>() + 1];
+  FMT_INDETERMINATE char buffer[digits10<UInt>() + 1];
   if (is_constant_evaluated()) fill_n(buffer, sizeof(buffer), '\0');
   do_format_decimal(buffer, value, num_digits);
   return copy_noinline<Char>(buffer, buffer + num_digits, out);
@@ -3046,7 +2844,7 @@ FMT_CONSTEXPR inline auto format_base2e(int base_bits, OutputIt out, UInt value,
     return out;
   }
   // Make buffer large enough for any base.
-  char buffer[num_bits<UInt>()];
+  FMT_INDETERMINATE char buffer[num_bits<UInt>()];
   if (is_constant_evaluated()) fill_n(buffer, sizeof(buffer), '\0');
   format_base2e(base_bits, buffer, value, num_digits, upper);
   return detail::copy_noinline<Char>(buffer, buffer + num_digits, out);
@@ -3147,34 +2945,6 @@ template <typename WChar, typename Buffer = memory_buffer> class to_utf8 {
   }
 };
 
-// Type-specific information about floating-point formats.
-template <typename T, typename Enable = void> struct float_info;
-
-template <> struct float_info<float> {
-  using carrier_uint = uint32_t;
-  static constexpr int exponent_bits = 8;
-};
-
-template <> struct float_info<double> {
-  using carrier_uint = uint64_t;
-  static constexpr int exponent_bits = 11;
-};
-
-// An 80- or 128-bit floating point number.
-template <typename T>
-struct float_info<T, enable_if_t<std::numeric_limits<T>::digits == 64 ||
-                                 std::numeric_limits<T>::digits == 113 ||
-                                 is_float128<T>::value>> {
-  using carrier_uint = detail::uint128_t;
-  static const int exponent_bits = 15;
-};
-
-// A double-double floating point number.
-template <typename T>
-struct float_info<T, enable_if_t<is_double_double<T>::value>> {
-  using carrier_uint = detail::uint128_t;
-};
-
 // A decimal floating-point number significand * pow(10, exponent).
 template <typename T> struct decimal_fp {
   using significand_type = typename zmij::detail::float_traits<T>::sig_type;
@@ -3185,33 +2955,6 @@ template <typename T> struct decimal_fp {
 // Returns the shortest decimal representation of a finite x that round-trips,
 // without trailing zeros.
 template <typename T> FMT_API auto to_decimal(T x) noexcept -> decimal_fp<T>;
-
-// Returns true iff Float has the implicit bit which is not stored.
-template <typename Float> constexpr auto has_implicit_bit() -> bool {
-  // An 80-bit FP number has a 64-bit significand an no implicit bit.
-  return std::numeric_limits<Float>::digits != 64;
-}
-
-// Returns the number of significand bits stored in Float. The implicit bit is
-// not counted since it is not stored.
-template <typename Float> constexpr auto num_significand_bits() -> int {
-  // std::numeric_limits may not support __float128.
-  return is_float128<Float>() ? 112
-                              : (std::numeric_limits<Float>::digits -
-                                 (has_implicit_bit<Float>() ? 1 : 0));
-}
-
-template <typename Float>
-constexpr auto exponent_mask() -> typename float_info<Float>::carrier_uint {
-  using float_uint = typename float_info<Float>::carrier_uint;
-  return ((float_uint(1) << float_info<Float>::exponent_bits) - 1)
-         << num_significand_bits<Float>();
-}
-template <typename Float> constexpr auto exponent_bias() -> int {
-  // std::numeric_limits may not support __float128.
-  return is_float128<Float>() ? 16383
-                              : std::numeric_limits<Float>::max_exponent - 1;
-}
 
 FMT_CONSTEXPR inline auto compute_exp_size(int exp) -> int {
   auto prefix_size = 2;  // sign + 'e'
@@ -3260,26 +3003,19 @@ template <typename F> struct basic_fp {
   // Assigns n to this and return true iff predecessor is closer than successor.
   template <typename Float, FMT_ENABLE_IF(!is_double_double<Float>::value)>
   FMT_CONSTEXPR auto assign(Float n) -> bool {
-    static_assert(std::numeric_limits<Float>::digits <= 113, "unsupported FP");
-    // Assume Float is in the format [sign][exponent][significand].
-    using carrier_uint = typename float_info<Float>::carrier_uint;
-    const auto num_float_significand_bits =
-        detail::num_significand_bits<Float>();
-    const auto implicit_bit = carrier_uint(1) << num_float_significand_bits;
-    const auto significand_mask = implicit_bit - 1;
-    auto u = bit_cast<carrier_uint>(n);
-    f = static_cast<F>(u & significand_mask);
-    auto biased_e = static_cast<int>((u & exponent_mask<Float>()) >>
-                                     num_float_significand_bits);
+    using traits = zmij::detail::float_traits<Float>;
+    auto bits = traits::to_bits(n);
+    f = static_cast<F>(traits::get_sig(bits));
+    auto biased_e = static_cast<int>(traits::get_exp(bits));
     // The predecessor is closer if n is a normalized power of 2 (f == 0)
-    // other than the smallest normalized number (biased_e > 1).
+    // other than the smallest normalized number (biased_e > 1). get_sig
+    // excludes x87's explicit integer bit.
     auto is_predecessor_closer = f == 0 && biased_e > 1;
     if (biased_e == 0)
       biased_e = 1;  // Subnormals use biased exponent 1 (min exponent).
-    else if (has_implicit_bit<Float>())
-      f += static_cast<F>(implicit_bit);
-    e = biased_e - exponent_bias<Float>() - num_float_significand_bits;
-    if (!has_implicit_bit<Float>()) ++e;
+    else
+      f += static_cast<F>(traits::implicit_bit);
+    e = biased_e - traits::exp_offset;
     return is_predecessor_closer;
   }
 
@@ -3297,15 +3033,6 @@ using convert_float_result =
 template <typename T>
 constexpr auto convert_float(T value) -> convert_float_result<T> {
   return static_cast<convert_float_result<T>>(value);
-}
-
-template <bool C, typename T, typename F, FMT_ENABLE_IF(C)>
-auto select(T true_value, F) -> T {
-  return true_value;
-}
-template <bool C, typename T, typename F, FMT_ENABLE_IF(!C)>
-auto select(T, F false_value) -> F {
-  return false_value;
 }
 
 template <typename Char, typename OutputIt>
@@ -3498,7 +3225,7 @@ template <typename Char, typename OutputIt>
 FMT_CONSTEXPR auto write_char(OutputIt out, Char value,
                               const format_specs& specs) -> OutputIt {
   bool is_debug = specs.type() == presentation_type::debug;
-  Char buf[12];
+  FMT_INDETERMINATE Char buf[12];
   auto* begin = buf;
   auto* end = begin;
   size_t size = 1;
@@ -3560,7 +3287,7 @@ template <typename Char> class digit_grouping {
   template <typename Out, typename C>
   auto apply(Out out, basic_string_view<C> digits) const -> Out {
     auto num_digits = static_cast<int>(digits.size());
-    auto separators = basic_memory_buffer<int>();
+    FMT_INDETERMINATE auto separators = basic_memory_buffer<int>();
     separators.push_back(0);
     auto state = initial_state();
     while (int i = next(state)) {
@@ -3622,7 +3349,7 @@ auto write_int(OutputIt out, UInt value, unsigned prefix,
     -> OutputIt {
   static_assert(std::is_same<uint64_or_128_t<UInt>, UInt>::value, "");
   int num_digits = 0;
-  auto buffer = memory_buffer();
+  FMT_INDETERMINATE auto buffer = memory_buffer();
   switch (specs.type()) {
   default: FMT_ASSERT(false, ""); FMT_FALLTHROUGH;
   case presentation_type::none:
@@ -3725,7 +3452,7 @@ FMT_CONSTEXPR FMT_INLINE auto write_int(OutputIt out, write_int_arg<T> arg,
   static_assert(std::is_same<T, uint32_or_64_or_128_t<T>>::value, "");
 
   constexpr size_t buffer_size = num_bits<T>();
-  char buffer[buffer_size];
+  FMT_INDETERMINATE char buffer[buffer_size];
   if (is_constant_evaluated()) fill_n(buffer, buffer_size, '\0');
   const char* begin = nullptr;
   const char* end = buffer + buffer_size;
@@ -3834,7 +3561,7 @@ FMT_CONSTEXPR auto write(OutputIt out, basic_string_view<Char> s,
   size_t size = !is_debug || specs.precision == 0 ? 0 : 1;
   for_each_codepoint(s, [&](uint32_t cp, string_view sv) {
     if (is_debug && needs_escape(cp)) {
-      counting_buffer<char> buf;
+      FMT_INDETERMINATE counting_buffer<char> buf;
       write_escaped_cp(basic_appender<char>(buf),
                        find_escape_result<char>{sv.begin(), sv.end(), cp});
       // We're reinterpreting bytes as display width. That's okay
@@ -3918,7 +3645,7 @@ FMT_CONSTEXPR auto write(OutputIt out, basic_string_view<Char> s,
 
   bool is_debug = specs.type() == presentation_type::debug;
   if (is_debug) {
-    auto buf = counting_buffer<Char>();
+    FMT_INDETERMINATE auto buf = counting_buffer<Char>();
     write_escaped_string(basic_appender<Char>(buf), s);
     size = buf.count();
   }
@@ -4051,7 +3778,7 @@ FMT_CONSTEXPR20 auto write_significand(OutputIt out, T significand,
     out = write_significand<Char>(out, significand, significand_size);
     return detail::fill_n(out, exponent, static_cast<Char>('0'));
   }
-  auto buffer = memory_buffer();
+  FMT_INDETERMINATE auto buffer = memory_buffer();
   write_significand<char>(appender(buffer), significand, significand_size);
   detail::fill_n(appender(buffer), exponent, '0');
   return grouping.apply(out, string_view(buffer.data(), buffer.size()));
@@ -4085,7 +3812,7 @@ inline auto write_significand(OutputIt out, UInt significand,
                               int significand_size, int integral_size,
                               Char decimal_point) -> OutputIt {
   // Buffer is large enough to hold digits (digits10 + 1) and a decimal point.
-  Char buffer[digits10<UInt>() + 2];
+  FMT_INDETERMINATE Char buffer[digits10<UInt>() + 2];
   auto end = write_significand(buffer, significand, significand_size,
                                integral_size, decimal_point);
   return detail::copy_noinline<Char>(buffer, end, out);
@@ -4112,7 +3839,7 @@ FMT_CONSTEXPR20 auto write_significand(OutputIt out, T significand,
     return write_significand(out, significand, significand_size, integral_size,
                              decimal_point);
   }
-  auto buffer = basic_memory_buffer<Char>();
+  FMT_INDETERMINATE auto buffer = basic_memory_buffer<Char>();
   write_significand(basic_appender<Char>(buffer), significand, significand_size,
                     integral_size, decimal_point);
   grouping.apply(
@@ -4484,8 +4211,8 @@ class bigint {
   FMT_CONSTEXPR20 void assign_pow10(int exp) {
     FMT_ASSERT(exp >= 0, "");
     if (exp == 0) return *this = 1;
-    int bitmask = 1 << (num_bits<unsigned>() -
-                        countl_zero(static_cast<uint32_t>(exp)) - 1);
+    int bitmask =
+        1 << (num_bits<unsigned>() - clz(static_cast<uint32_t>(exp)) - 1);
     // pow(10, exp) = pow(5, exp) * pow(2, exp). First compute pow(5, exp) by
     // repeated squaring and multiplication.
     *this = 5;
@@ -4501,7 +4228,8 @@ class bigint {
   FMT_CONSTEXPR20 void square() {
     int num_bigits = static_cast<int>(bigits_.size());
     int num_result_bigits = 2 * num_bigits;
-    basic_memory_buffer<bigit, bigits_capacity> n(std::move(bigits_));
+    FMT_INDETERMINATE basic_memory_buffer<bigit, bigits_capacity> n(
+        std::move(bigits_));
     bigits_.resize(to_unsigned(num_result_bigits));
     auto sum = uint128_t();
     for (int bigit_index = 0; bigit_index < num_bigits; ++bigit_index) {
@@ -4568,11 +4296,12 @@ enum dragon {
 FMT_CONSTEXPR20 inline void format_dragon(basic_fp<uint128_t> value,
                                           unsigned flags, int num_digits,
                                           buffer<char>& buf, int& exp10) {
-  bigint numerator;    // 2 * R in (FPP)^2.
-  bigint denominator;  // 2 * S in (FPP)^2.
+  FMT_INDETERMINATE bigint numerator;    // 2 * R in (FPP)^2.
+  FMT_INDETERMINATE bigint denominator;  // 2 * S in (FPP)^2.
   // lower and upper are differences between value and corresponding boundaries.
-  bigint lower;             // (M^- in (FPP)^2).
-  bigint upper_store;       // upper's value if different from lower.
+  FMT_INDETERMINATE bigint lower;  // (M^- in (FPP)^2).
+  FMT_INDETERMINATE bigint
+      upper_store;          // upper's value if different from lower.
   bigint* upper = nullptr;  // (M^+ in (FPP)^2).
   // Shift numerator and denominator by an extra bit or two (if lower boundary
   // is closer) to make lower and upper integers. This eliminates multiplication
@@ -4713,28 +4442,21 @@ FMT_CONSTEXPR20 void format_hexfloat(Float value, format_specs specs,
   // simplify implementation.
   static_assert(!std::is_same<Float, float>::value, "");
 
-  using info = float_info<Float>;
-
-  // Assume Float is in the format [sign][exponent][significand].
-  using carrier_uint = typename info::carrier_uint;
-
-  const auto num_float_significand_bits = detail::num_significand_bits<Float>();
+  using traits = zmij::detail::float_traits<Float>;
+  using carrier_uint = typename traits::sig_type;
 
   basic_fp<carrier_uint> f(value);
-  f.e += num_float_significand_bits;
-  if (!has_implicit_bit<Float>()) --f.e;
+  f.e += traits::num_sig_bits;
   // Reset the exponent for zero to print it as 0x0p+0.
   if (f.f == 0) f.e = 0;
 
-  const auto num_fraction_bits =
-      num_float_significand_bits + (has_implicit_bit<Float>() ? 1 : 0);
-  const auto num_xdigits = (num_fraction_bits + 3) / 4;
+  const auto num_xdigits = (traits::digits + 3) / 4;
 
   const auto leading_shift = ((num_xdigits - 1) * 4);
   const auto leading_mask = carrier_uint(0xF) << leading_shift;
   const auto leading_xdigit =
       static_cast<uint32_t>((f.f & leading_mask) >> leading_shift);
-  if (leading_xdigit > 1) f.e -= (32 - countl_zero(leading_xdigit) - 1);
+  if (leading_xdigit > 1) f.e -= (32 - clz(leading_xdigit) - 1);
 
   int print_xdigits = num_xdigits - 1;
   if (specs.precision >= 0 && print_xdigits > specs.precision) {
@@ -4743,10 +4465,10 @@ FMT_CONSTEXPR20 void format_hexfloat(Float value, format_specs specs,
     // Round half to even like printf.
     f.f += (inc >> 1) - 1 + ((f.f >> shift) & 1);
 
-    // Check long double overflow.
-    if (!has_implicit_bit<Float>()) {
-      const auto implicit_bit = carrier_uint(1) << num_float_significand_bits;
-      if ((f.f & implicit_bit) == implicit_bit) {
+    // Check x87 long double overflow past its explicit integer bit.
+    if (traits::digits == 64) {
+      const auto overflow_bit = carrier_uint(1) << traits::digits;
+      if ((f.f & overflow_bit) == overflow_bit) {
         f.f >>= 4;
         f.e += 4;
       }
@@ -4833,8 +4555,7 @@ FMT_CONSTEXPR20 auto format_float(Float value, int precision,
   unsigned dragon_flags = 0;
   if (!is_fast_float<Float>() || is_constant_evaluated()) {
     const auto inv_log2_10 = 0.3010299956639812;  // 1 / log2(10)
-    using info = float_info<decltype(converted_value)>;
-    const auto f = basic_fp<typename info::carrier_uint>(converted_value);
+    const auto f = basic_fp<uint128_t>(converted_value);
     // Compute exp, an approximate power of 10, such that
     //   10^(exp - 1) <= value < 10^exp or 10^exp <= value < 10^(exp + 1).
     // This is based on log10(value) == log2(value) / log2(10) and approximation
@@ -4907,7 +4628,7 @@ FMT_CONSTEXPR20 auto write(OutputIt out, T value, format_specs specs,
     }
   }
 
-  memory_buffer buffer;
+  FMT_INDETERMINATE memory_buffer buffer;
   if (specs.type() == presentation_type::hexfloat) {
     if (s != sign::none) buffer.push_back(detail::getsign<char>(s));
     if (specs.align() == align::numeric) {
@@ -4973,7 +4694,7 @@ template <typename Char, typename OutputIt, typename T,
 FMT_CONSTEXPR20 auto write(OutputIt out, T value) -> OutputIt {
   if (is_constant_evaluated()) return write<Char>(out, value, format_specs());
   // zmij writes the sign, inf and nan as well and can store past the end.
-  char buf[zmij::double_buffer_size];
+  FMT_INDETERMINATE char buf[zmij::double_buffer_size];
   char* end = zmij::detail::write(buf, static_cast<fast_float_t<T>>(value));
   auto size = to_unsigned(end - buf);
   if (Char* ptr = to_pointer<Char>(out, size)) {
@@ -5296,7 +5017,7 @@ template <typename Char> class nested_format_specs {
         std::is_same<decltype(ctx.out()), basic_appender<Char>>::value,
         FormatContext,
         generic_context<basic_appender<Char>, Char, FormatContext>>;
-    auto buf = basic_memory_buffer<Char>();
+    FMT_INDETERMINATE auto buf = basic_memory_buffer<Char>();
     auto buffer_ctx =
         buffer_context(basic_appender<Char>(buf), ctx.args(), ctx.locale());
     f.write_body(buffer_ctx, static_cast<T&&>(values)...);
@@ -5763,7 +5484,7 @@ FMT_API void report_system_error(int error_code, const char* message) noexcept;
 
 inline auto vformat(locale_ref loc, string_view fmt, format_args args)
     -> std::string {
-  auto buf = memory_buffer();
+  FMT_INDETERMINATE auto buf = memory_buffer();
   detail::vformat_to(buf, fmt, args, loc);
   return {buf.data(), buf.size()};
 }
@@ -5778,7 +5499,8 @@ template <typename OutputIt,
           FMT_ENABLE_IF(detail::is_output_iterator<OutputIt, char>::value)>
 auto vformat_to(OutputIt out, locale_ref loc, string_view fmt, format_args args)
     -> OutputIt {
-  auto&& buf = detail::get_buffer<char>(out);
+  FMT_INDETERMINATE detail::buffer_t<char, OutputIt> buf =
+      detail::get_buffer<char>(out);
   detail::vformat_to(buf, fmt, args, loc);
   return detail::get_iterator(buf, out);
 }
@@ -5794,7 +5516,7 @@ template <typename... T>
 FMT_NODISCARD FMT_INLINE auto formatted_size(locale_ref loc,
                                              format_string<T...> fmt,
                                              T&&... args) -> size_t {
-  auto buf = detail::counting_buffer<>();
+  FMT_INDETERMINATE auto buf = detail::counting_buffer<>();
   detail::vformat_to(buf, fmt.str, vargs<T...>{{args...}}, loc);
   return buf.count();
 }
@@ -5827,7 +5549,7 @@ template <typename T, FMT_ENABLE_IF(std::is_integral<T>::value)>
 FMT_NODISCARD FMT_CONSTEXPR_STRING auto to_string(T value) -> std::string {
   // The buffer should be large enough to store the number including the sign
   // or "false" for bool.
-  char buffer[max_of(detail::digits10<T>() + 2, 5)];
+  FMT_INDETERMINATE char buffer[max_of(detail::digits10<T>() + 2, 5)];
   return {buffer, detail::write<char>(buffer, value)};
 }
 
@@ -5841,7 +5563,7 @@ template <typename T, FMT_ENABLE_IF(!std::is_integral<T>::value &&
                                     !detail::use_format_as<T>::value)>
 FMT_NODISCARD FMT_CONSTEXPR_STRING auto to_string(const T& value)
     -> std::string {
-  auto buffer = memory_buffer();
+  FMT_INDETERMINATE auto buffer = memory_buffer();
   detail::write<char>(appender(buffer), value);
   return {buffer.data(), buffer.size()};
 }

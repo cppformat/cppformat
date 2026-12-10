@@ -143,6 +143,17 @@
 #  define FMT_CONSTEXPR20
 #endif
 
+// Detect std::is_constant_evaluated or the builtin that predates it.
+#ifdef FMT_USE_IS_CONSTANT_EVALUATED
+// Use the provided definition.
+#elif defined(__cpp_lib_is_constant_evaluated) ||       \
+    FMT_HAS_BUILTIN(__builtin_is_constant_evaluated) || \
+    (FMT_MSC_VERSION >= 1925 && !FMT_CLANG_VERSION && !defined(__CUDACC__))
+#  define FMT_USE_IS_CONSTANT_EVALUATED 1
+#else
+#  define FMT_USE_IS_CONSTANT_EVALUATED 0
+#endif
+
 // Check if exceptions are disabled.
 #ifdef FMT_USE_EXCEPTIONS
 // Use the provided definition.
@@ -201,6 +212,20 @@
 #  define FMT_NODISCARD [[nodiscard]]
 #else
 #  define FMT_NODISCARD
+#endif
+
+// Opts a local variable out of the automatic initialization done for C++26
+// erroneous behavior and -ftrivial-auto-var-init.
+#ifdef FMT_INDETERMINATE
+// Use the provided definition
+#elif FMT_CPLUSPLUS > 202302L && FMT_HAS_CPP_ATTRIBUTE(indeterminate)
+#  define FMT_INDETERMINATE [[indeterminate]]
+#elif FMT_HAS_CPP_ATTRIBUTE(gnu::uninitialized)
+#  define FMT_INDETERMINATE [[gnu::uninitialized]]
+#elif FMT_HAS_CPP_ATTRIBUTE(clang::uninitialized)
+#  define FMT_INDETERMINATE [[clang::uninitialized]]
+#else
+#  define FMT_INDETERMINATE
 #endif
 
 #if FMT_GCC_VERSION || FMT_CLANG_VERSION
@@ -299,7 +324,11 @@ FMT_PRAGMA_MSVC(warning(disable : 4702))
 #  define FMT_API
 #endif
 
-#ifndef FMT_OPTIMIZE_SIZE
+#ifdef FMT_OPTIMIZE_SIZE
+// Use the provided definition.
+#elif defined(__OPTIMIZE_SIZE__)
+#  define FMT_OPTIMIZE_SIZE 1
+#else
 #  define FMT_OPTIMIZE_SIZE 0
 #endif
 
@@ -386,6 +415,8 @@ constexpr auto is_constant_evaluated(bool default_value = false) noexcept
 #elif defined(__cpp_lib_is_constant_evaluated)
   ignore_unused(default_value);
   return std::is_constant_evaluated();
+#elif FMT_USE_IS_CONSTANT_EVALUATED
+  return (void)default_value, __builtin_is_constant_evaluated();
 #else
   return default_value;
 #endif
@@ -490,10 +521,10 @@ struct is_back_insert_iterator<
 
 // Extracts a reference to the container from *insert_iterator.
 template <typename OutputIt>
-inline FMT_CONSTEXPR auto get_container(OutputIt it) ->
+inline FMT_CONSTEXPR20 auto get_container(OutputIt it) ->
     typename OutputIt::container_type& {
   struct accessor : OutputIt {
-    constexpr accessor(OutputIt base) : OutputIt(base) {}
+    FMT_CONSTEXPR20 accessor(OutputIt base) : OutputIt(base) {}
     using OutputIt::container;
   };
   return *accessor(it).container;
@@ -535,7 +566,7 @@ template <typename Char> class basic_string_view {
 #if FMT_GCC_VERSION
   FMT_ALWAYS_INLINE
 #endif
-  FMT_CONSTEXPR basic_string_view(const Char* s) : data_(s) {
+  FMT_CONSTEXPR basic_string_view(const Char* s) : data_(s), size_(0) {
 #if FMT_HAS_BUILTIN(__builtin_strlen) || FMT_GCC_VERSION || FMT_CLANG_VERSION
     if (std::is_same<Char, char>::value && !detail::is_constant_evaluated()) {
       size_ = __builtin_strlen(detail::narrow(s));  // strlen is not constexpr.
@@ -2109,6 +2140,9 @@ auto get_buffer(OutputIt out) -> buffer<T>& {
   return get_container(out);
 }
 
+template <typename T, typename OutputIt>
+using buffer_t = decltype(get_buffer<T>(std::declval<OutputIt>()));
+
 template <typename Buf, typename OutputIt>
 auto get_iterator(Buf& buf, OutputIt) -> decltype(buf.out()) {
   return buf.out();
@@ -2811,7 +2845,8 @@ template <typename OutputIt,
 // DEPRECATED! Passing out as a forwarding reference.
 auto vformat_to(OutputIt&& out, string_view fmt, format_args args)
     -> remove_cvref_t<OutputIt> {
-  auto&& buf = detail::get_buffer<char>(out);
+  FMT_INDETERMINATE detail::buffer_t<char, OutputIt> buf =
+      detail::get_buffer<char>(out);
   detail::vformat_to(buf, fmt, args, {});
   return detail::get_iterator(buf, out);
 }
@@ -2844,7 +2879,8 @@ template <typename OutputIt, typename... T,
 auto vformat_to_n(OutputIt out, size_t n, string_view fmt, format_args args)
     -> format_to_n_result<OutputIt> {
   using traits = detail::fixed_buffer_traits;
-  auto buf = detail::iterator_buffer<OutputIt, char, traits>(out, n);
+  FMT_INDETERMINATE auto buf =
+      detail::iterator_buffer<OutputIt, char, traits>(out, n);
   detail::vformat_to(buf, fmt, args, {});
   return {buf.out(), buf.count()};
 }
@@ -2891,7 +2927,7 @@ FMT_INLINE auto format_to(char (&out)[N], format_string<T...> fmt, T&&... args)
 template <typename... T>
 FMT_NODISCARD FMT_INLINE auto formatted_size(format_string<T...> fmt,
                                              T&&... args) -> size_t {
-  auto buf = detail::counting_buffer<>();
+  FMT_INDETERMINATE auto buf = detail::counting_buffer<>();
   detail::vformat_to(buf, fmt.str, vargs<T...>{{args...}}, {});
   return buf.count();
 }

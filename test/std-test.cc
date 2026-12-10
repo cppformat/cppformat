@@ -332,6 +332,27 @@ TEST(std_test, variant_format_as) {
 #endif
 }
 
+TEST(std_test, variant_nested_formatters) {
+#ifdef __cpp_lib_variant
+  auto strings = std::vector<std::string>{"a\nb", "c"};
+  EXPECT_EQ("variant([\"a\\nb\", \"c\"])",
+            fmt::format("{}", std::variant<decltype(strings)>{strings}));
+  auto tuple = std::make_tuple(std::string("a\tb"), 'c');
+  EXPECT_EQ("variant((\"a\\tb\", 'c'))",
+            fmt::format("{}", std::variant<decltype(tuple)>{tuple}));
+#endif
+#ifdef __cpp_lib_expected
+  auto values = std::vector<std::string>{"a\nb"};
+  EXPECT_EQ("expected([\"a\\nb\"])",
+            fmt::format("{}", std::expected<decltype(values), int>{values}));
+  EXPECT_EQ("unexpected([\"a\\nb\"])",
+            fmt::format("{}", std::unexpected<decltype(values)>{values}));
+  EXPECT_EQ("unexpected([\"a\\nb\"])",
+            fmt::format("{}", std::expected<int, decltype(values)>{
+                                  std::unexpected<decltype(values)>{values}}));
+#endif
+}
+
 TEST(std_test, error_code) {
   auto& generic = std::generic_category();
   EXPECT_EQ(fmt::format("{}", std::error_code(42, generic)), "generic:42");

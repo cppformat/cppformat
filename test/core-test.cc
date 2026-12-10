@@ -49,6 +49,9 @@ TEST(string_view_test, ctor) {
   EXPECT_STREQ(fmt::string_view("abc").data(), "abc");
   EXPECT_EQ(fmt::string_view("abc").size(), 3u);
 
+  FMT_CONSTEXPR auto sv = fmt::string_view("foo");
+  EXPECT_EQ(sv.size(), 3u);
+
   EXPECT_STREQ(fmt::string_view(std::string("defg")).data(), "defg");
   EXPECT_EQ(fmt::string_view(std::string("defg")).size(), 4u);
 }

@@ -1292,6 +1292,20 @@ TEST(format_test, precision) {
     EXPECT_EQ(fmt::format("{:.19e}", 1e43L), "9.9999999999999999997e+42");
     EXPECT_EQ(fmt::format("{:.21g}", 1e43L), "9.99999999999999999974e+42");
     EXPECT_EQ(fmt::format("{}", 1e43L), "1e+43");
+
+    // The predecessor of a power of 2 is closer than its successor.
+    EXPECT_EQ(fmt::format("{}", std::ldexp(1.0L, -16367)),
+              "1.10169395793497080013e-4927");
+
+    // A pseudo-denormal has the integer bit set with a zero exponent and
+    // equals the smallest normal number. The volatile read keeps the compiler
+    // from folding it into the canonical encoding.
+    volatile uint64_t integer_bit = uint64_t(1) << 63;
+    auto bits = integer_bit;
+    auto pseudo_denormal = 0.0L;
+    std::memcpy(&pseudo_denormal, &bits, sizeof(bits));
+    EXPECT_EQ(fmt::format("{}", pseudo_denormal),
+              "3.3621031431120935063e-4932");
   }
 
   EXPECT_EQ(fmt::format("{:#.0f}", 123.0), "123.");
@@ -2884,6 +2898,15 @@ TEST(format_test, print_to_broken_pipe) {
 TEST(format_test, print_to_read_only_file) {
   auto pipe = fmt::pipe();
   auto read_end = pipe.read_end.fdopen("r");
+  EXPECT_THROW(fmt::print(read_end.get(), "{}", std::string(100, 'x')),
+               std::system_error);
+}
+
+TEST(format_test, print_to_read_only_file_after_read) {
+  auto pipe = fmt::pipe();
+  pipe.write_end.write("abc", 3);
+  auto read_end = pipe.read_end.fdopen("r");
+  EXPECT_EQ(std::fgetc(read_end.get()), 'a');
   EXPECT_THROW(fmt::print(read_end.get(), "{}", std::string(100, 'x')),
                std::system_error);
 }

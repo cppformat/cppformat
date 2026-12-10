@@ -415,7 +415,7 @@ struct range_formatter<
   template <typename Output, typename It, typename Sentinel, typename U = T,
             FMT_ENABLE_IF(std::is_same<U, Char>::value)>
   auto write_debug_string(Output& out, It it, Sentinel end) const -> Output {
-    auto buf = basic_memory_buffer<Char>();
+    FMT_INDETERMINATE auto buf = basic_memory_buffer<Char>();
     for (; it != end; ++it) buf.push_back(*it);
     auto specs = format_specs();
     specs.set_type(presentation_type::debug);
@@ -622,6 +622,7 @@ struct formatter<
       detail::for_each2(formatters_, value,
                         detail::format_tuple_element<FormatContext>{
                             0, ctx, detail::string_literal<Char, ':', ' '>{}});
+      out = ctx.out();
       ++i;
     }
     basic_string_view<Char> close = detail::string_literal<Char, '}'>{};

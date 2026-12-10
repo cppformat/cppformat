@@ -814,7 +814,8 @@ configuring CMake.
 
 - **`FMT_OPTIMIZE_SIZE`**: Controls binary size optimizations:
     - `0` - off (default)
-    - `1` - applies some optimizations
+    - `1` - applies some optimizations (default when optimizing for size with
+      `-Os` or `-Oz`)
     - `2` - disables locale support by default, some Unicode features, and
       named arguments, and applies more aggressive optimizations
 
