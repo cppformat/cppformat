@@ -231,7 +231,8 @@ template <typename OutputIt, typename S,
                             detail::is_exotic_char<Char>::value)>
 auto vformat_to(OutputIt out, const S& fmt,
                 basic_format_args<buffered_context<Char>> args) -> OutputIt {
-  auto&& buf = detail::get_buffer<Char>(out);
+  FMT_INDETERMINATE detail::buffer_t<Char, OutputIt> buf =
+      detail::get_buffer<Char>(out);
   detail::vformat_to(buf, detail::to_string_view(fmt), args);
   return detail::get_iterator(buf, out);
 }
@@ -253,7 +254,8 @@ template <typename S, typename OutputIt, typename... Args,
 inline auto vformat_to(OutputIt out, locale_ref loc, const S& fmt,
                        basic_format_args<buffered_context<Char>> args)
     -> OutputIt {
-  auto&& buf = detail::get_buffer<Char>(out);
+  FMT_INDETERMINATE detail::buffer_t<Char, OutputIt> buf =
+      detail::get_buffer<Char>(out);
   vformat_to(buf, detail::to_string_view(fmt), args, loc);
   return detail::get_iterator(buf, out);
 }

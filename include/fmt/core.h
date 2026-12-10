@@ -2140,6 +2140,9 @@ auto get_buffer(OutputIt out) -> buffer<T>& {
   return get_container(out);
 }
 
+template <typename T, typename OutputIt>
+using buffer_t = decltype(get_buffer<T>(std::declval<OutputIt>()));
+
 template <typename Buf, typename OutputIt>
 auto get_iterator(Buf& buf, OutputIt) -> decltype(buf.out()) {
   return buf.out();
@@ -2842,7 +2845,8 @@ template <typename OutputIt,
 // DEPRECATED! Passing out as a forwarding reference.
 auto vformat_to(OutputIt&& out, string_view fmt, format_args args)
     -> remove_cvref_t<OutputIt> {
-  auto&& buf = detail::get_buffer<char>(out);
+  FMT_INDETERMINATE detail::buffer_t<char, OutputIt> buf =
+      detail::get_buffer<char>(out);
   detail::vformat_to(buf, fmt, args, {});
   return detail::get_iterator(buf, out);
 }
