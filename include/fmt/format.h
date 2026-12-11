@@ -1814,8 +1814,8 @@ template <typename OutputIt,
 #if FMT_CLANG_VERSION >= 307 && !FMT_ICC_VERSION
 __attribute__((no_sanitize("undefined")))
 #endif
-FMT_CONSTEXPR20 inline auto reserve(OutputIt it, size_t n) ->
-    typename OutputIt::value_type* {
+FMT_CONSTEXPR20 inline auto
+reserve(OutputIt it, size_t n) -> typename OutputIt::value_type* {
   auto& c = get_container(it);
   size_t size = c.size();
   c.resize(size + n);
@@ -3155,14 +3155,21 @@ constexpr auto write_padded(OutputIt out, const format_specs& specs,
   return write_padded<Char, default_align>(out, specs, size, size, f);
 }
 
-template <typename Char, align default_align = align::left, typename OutputIt>
-FMT_CONSTEXPR auto write_bytes(OutputIt out, string_view bytes,
+template <typename Char, align default_align = align::left, typename OutputIt,
+          typename InputChar>
+FMT_CONSTEXPR auto write_bytes(OutputIt out, basic_string_view<InputChar> bytes,
                                const format_specs& specs = {}) -> OutputIt {
   return write_padded<Char, default_align>(
       out, specs, bytes.size(), [bytes](reserve_iterator<OutputIt> it) {
-        const char* data = bytes.data();
+        const InputChar* data = bytes.data();
         return copy<Char>(data, data + bytes.size(), it);
       });
+}
+
+template <typename Char, align default_align = align::left, typename OutputIt>
+FMT_CONSTEXPR auto write_bytes(OutputIt out, string_view bytes,
+                               const format_specs& specs = {}) -> OutputIt {
+  return write_bytes<Char, default_align, OutputIt, char>(out, bytes, specs);
 }
 
 template <typename Char, typename OutputIt, typename UIntPtr>

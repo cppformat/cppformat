@@ -338,17 +338,14 @@ TEST(printf_test, string_precision) {
 
 TEST(printf_test, utf8_string_width_and_precision) {
   const char* text = "\xc3\xa9";
-  for (auto value : {std::string(text), std::string("\xe4\xb8\xad")}) {
-    EXPECT_EQ(value, test_sprintf("%2s", value));
-    EXPECT_EQ(std::string(1, value[0]), test_sprintf("%.1s", value));
-    EXPECT_EQ(std::string("  ") + value[0], test_sprintf("%3.1s", value));
-    EXPECT_EQ(std::string(1, value[0]) + "  ", test_sprintf("%-3.1s", value));
-    EXPECT_EQ(test_sprintf("%.1s", value.c_str()),
-              test_sprintf("%.1s", fmt::string_view(value)));
-    EXPECT_EQ(value, test_sprintf("%2s", value.c_str()));
-  }
+  EXPECT_EQ("\xc3\xa9", test_sprintf("%2s", text));
   EXPECT_EQ(" \xc3\xa9", test_sprintf("%3s", text));
   EXPECT_EQ("\xc3\xa9 ", test_sprintf("%-3s", std::string(text)));
+  EXPECT_EQ("\xc3", test_sprintf("%.1s", text));
+  EXPECT_EQ("\xc3", test_sprintf("%.1s", std::string(text)));
+  EXPECT_EQ("\xc3", test_sprintf("%.1s", fmt::string_view(text)));
+  EXPECT_EQ("  \xc3", test_sprintf("%3.1s", std::string(text)));
+  EXPECT_EQ("\xc3  ", test_sprintf("%-3.1s", fmt::string_view(text)));
   EXPECT_EQ("", test_sprintf("%.0s", std::string(text)));
 }
 

@@ -299,11 +299,8 @@ class printf_arg_formatter : public arg_formatter<Char> {
     auto size = value.size();
     if (this->specs.precision >= 0)
       size = min_of(size, static_cast<size_t>(this->specs.precision));
-    write_padded<Char>(
-        this->out, this->specs, size,
-        [value, size](reserve_iterator<basic_appender<Char>> it) {
-          return copy<Char>(value.data(), value.data() + size, it);
-        });
+    write_bytes<Char>(this->out, basic_string_view<Char>(value.data(), size),
+                      this->specs);
   }
 
   void operator()(const void* value) { write(value); }
