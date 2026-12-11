@@ -1509,6 +1509,22 @@ FMT_CONSTEXPR auto parse_format_specs(const Char* begin, const Char* end,
     }
   } parse_presentation_type{begin, specs, arg_type};
 
+  // The zero flag and the alternate form only apply to integer presentation
+  // types of bool, so reject them with the textual (default or 's') one.
+  // The zero flag is tracked separately because it is ignored, and leaves no
+  // trace in specs, when an explicit alignment is given.
+  bool zero = false;
+  struct {
+    type arg_type;
+    const format_specs& specs;
+    const bool& zero;
+
+    FMT_CONSTEXPR void operator()() const {
+      if (arg_type == type::bool_type && (zero || specs.alt()))
+        report_error("invalid format specifier");
+    }
+  } check_textual_bool{arg_type, specs, zero};
+
   for (;;) {
     switch (c) {
     case '<':
@@ -1533,6 +1549,7 @@ FMT_CONSTEXPR auto parse_format_specs(const Char* begin, const Char* end,
       break;
     case '0':
       enter_state(state::zero);
+      zero = true;
       if (!is_arithmetic_type(arg_type))
         report_error("format specifier requires numeric argument");
       if (specs.align() == align::none) {
@@ -1577,6 +1594,7 @@ FMT_CONSTEXPR auto parse_format_specs(const Char* begin, const Char* end,
       if (arg_type == type::bool_type) report_error("invalid format specifier");
       return parse_presentation_type(pres::chr, integral_set);
     case 's':
+      check_textual_bool();
       return parse_presentation_type(pres::string,
                                      bool_set | string_set | cstring_set);
     case 'p':
@@ -1584,9 +1602,12 @@ FMT_CONSTEXPR auto parse_format_specs(const Char* begin, const Char* end,
     case '?':
       return parse_presentation_type(pres::debug,
                                      char_set | string_set | cstring_set);
-    case '}': return begin;
+    case '}': check_textual_bool(); return begin;
     default:  {
-      if (*begin == '}') return begin;
+      if (*begin == '}') {
+        check_textual_bool();
+        return begin;
+      }
       // Parse fill and alignment.
       auto fill_end = begin + code_point_length(begin);
       if (end - fill_end <= 0) {
@@ -1605,7 +1626,10 @@ FMT_CONSTEXPR auto parse_format_specs(const Char* begin, const Char* end,
       begin = fill_end + 1;
     }
     }
-    if (begin == end) return begin;
+    if (begin == end) {
+      check_textual_bool();
+      return begin;
+    }
     c = to_ascii(*begin);
   }
 }
@@ -1688,18 +1712,6 @@ FMT_CONSTEXPR inline auto check_char_specs(const format_specs& specs) -> bool {
       specs.alt()) {
     report_error("invalid format specifier for char");
   }
-  return true;
-}
-
-// Checks bool specs and returns true iff the presentation type is textual.
-// The zero flag and the alternate form only apply to integer presentation
-// types.
-FMT_CONSTEXPR inline auto check_bool_specs(const format_specs& specs) -> bool {
-  auto type = specs.type();
-  if (type != presentation_type::none && type != presentation_type::string)
-    return false;
-  if (specs.align() == align::numeric || specs.alt())
-    report_error("invalid format specifier");
   return true;
 }
 
@@ -2406,7 +2418,6 @@ template <typename T, typename Char, type TYPE> struct native_formatter {
     if (ctx.begin() == ctx.end() || *ctx.begin() == '}') return ctx.begin();
     auto end = parse_format_specs(ctx.begin(), ctx.end(), specs_, ctx, TYPE);
     if FMT_CONSTEXPR20 (TYPE == type::char_type) check_char_specs(specs_);
-    if FMT_CONSTEXPR20 (TYPE == type::bool_type) check_bool_specs(specs_);
     return end;
   }
 
