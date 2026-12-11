@@ -312,14 +312,8 @@ inline auto get_classic_locale() -> const std::locale& {
   return locale;
 }
 
-template <typename CodeUnit> struct codecvt_result {
-  static constexpr size_t inline_size = 32;
-  basic_memory_buffer<CodeUnit, inline_size> buf;
-  CodeUnit* end;
-};
-
-template <typename CodeUnit>
-void write_codecvt(codecvt_result<CodeUnit>& out, string_view in,
+template <typename CodeUnit, size_t SIZE>
+void write_codecvt(basic_memory_buffer<CodeUnit, SIZE>& out, string_view in,
                    const std::locale& loc) {
   FMT_PRAGMA_CLANG(diagnostic push)
   FMT_PRAGMA_CLANG(diagnostic ignored "-Wdeprecated")
@@ -327,11 +321,13 @@ void write_codecvt(codecvt_result<CodeUnit>& out, string_view in,
   FMT_PRAGMA_CLANG(diagnostic pop)
   auto mb = std::mbstate_t();
   const char* from_next = nullptr;
-  out.buf.resize(in.size());
-  auto result = f.in(mb, in.begin(), in.end(), from_next, out.buf.data(),
-                     out.buf.data() + out.buf.size(), out.end);
+  out.reserve(in.size());
+  CodeUnit* end = nullptr;
+  auto result = f.in(mb, in.begin(), in.end(), from_next, out.data(),
+                     out.data() + out.capacity(), end);
   if (result != std::codecvt_base::ok)
     FMT_THROW(format_error("failed to format time"));
+  out.resize(to_unsigned(end - out.data()));
 }
 
 template <typename OutputIt>
@@ -350,13 +346,11 @@ auto write_encoded_tm_str(OutputIt out, string_view in, const std::locale& loc)
     using code_unit = char32_t;
 #endif
 
-    using unit_t = codecvt_result<code_unit>;
-    unit_t unit;
+    auto unit = basic_memory_buffer<code_unit, 32>();
     write_codecvt(unit, in, loc);
     // In UTF-8 is used one to four one-byte code units.
-    auto u = to_utf8<code_unit,
-                     basic_memory_buffer<char, unit_t::inline_size * 4>>();
-    if (!u.convert({unit.buf.data(), to_unsigned(unit.end - unit.buf.data())}))
+    auto u = to_utf8<code_unit, basic_memory_buffer<char, 32 * 4>>();
+    if (!u.convert({unit.data(), unit.size()}))
       FMT_THROW(format_error("failed to format time"));
     return copy<char>(u.c_str(), u.c_str() + u.size(), out);
   }
@@ -367,9 +361,9 @@ template <typename Char, typename OutputIt,
           FMT_ENABLE_IF(!std::is_same<Char, char>::value)>
 auto write_tm_str(OutputIt out, string_view sv, const std::locale& loc)
     -> OutputIt {
-  codecvt_result<Char> unit;
+  auto unit = basic_memory_buffer<Char, 32>();
   write_codecvt(unit, sv, loc);
-  return copy<Char>(unit.buf.data(), unit.end, out);
+  return copy<Char>(unit.data(), unit.data() + unit.size(), out);
 }
 
 template <typename Char, typename OutputIt,
