@@ -45,6 +45,14 @@ TEST(compile_test, compile_type_with_get) {
 }
 
 #if defined(__cpp_if_constexpr) && defined(__cpp_return_type_deduction)
+TEST(compile_test, closing_brace) {
+  EXPECT_THROW(
+      (fmt::detail::compile_format_string<fmt::detail::type_list<>, 0, 0,
+                                          false>(FMT_COMPILE("}x"))),
+      fmt::format_error);
+  EXPECT_EQ("}x", fmt::format(FMT_COMPILE("}}x")));
+}
+
 struct test_formattable {};
 
 FMT_BEGIN_NAMESPACE
