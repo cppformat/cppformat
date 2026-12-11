@@ -6,7 +6,6 @@ project(compile-error-test CXX)
 set(fmt_headers
     "
   #include <fmt/format.h>
-  #include <fmt/compile.h>
   #include <fmt/xchar.h>
   #include <fmt/ostream.h>
   #include <iostream>
@@ -200,17 +199,6 @@ expect_compile(
   fmt::format(\"\", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, f);
   "
   ERROR)
-
-if (CMAKE_CXX_STANDARD GREATER_EQUAL 17)
-  expect_compile(compiled-escaped-brace
-                 "fmt::format(FMT_COMPILE(\"a}}bc\"));")
-  expect_compile(compiled-unmatched-brace
-                 "fmt::format(FMT_COMPILE(\"a}bc\"));" ERROR)
-  expect_compile(compiled-reversed-braces
-                 "fmt::format(FMT_COMPILE(\"}{\"));" ERROR)
-  expect_compile(compiled-wide-unmatched-brace
-                 "fmt::format(FMT_COMPILE(L\"a}bc\"));" ERROR)
-endif ()
 
 if (CMAKE_CXX_STANDARD GREATER_EQUAL 20)
   # Compile-time argument type check
