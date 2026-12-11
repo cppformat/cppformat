@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.8...3.28)
+cmake_minimum_required(VERSION 3.8...4.5)
 include_guard(GLOBAL)
 
 # Fallback for using newer policies on CMake <3.12.
@@ -455,6 +455,10 @@ if (FMT_MODULE)
   add_module_library(fmt-module src/fmt.cc USE_CMAKE_MODULES
                      ${FMT_USE_CMAKE_MODULES})
   setup_target(fmt-module PUBLIC)
+  if (CMAKE_CXX_STDLIB_MODULES_JSON AND CMAKE_VERSION VERSION_GREATER_EQUAL
+                                        "4.5.0")
+    target_compile_definitions(fmt-module PRIVATE FMT_IMPORT_STD)
+  endif ()
   if (BUILD_SHARED_LIBS)
     target_compile_definitions(
       fmt-module
