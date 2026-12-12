@@ -1865,6 +1865,52 @@ FMT_FUNC auto decimal_point_impl(locale_ref loc) -> Char {
 }
 
 #if FMT_USE_LOCALE
+FMT_FUNC auto write_encoded(buffer<char>& buf, string_view in, locale_ref loc)
+    -> bool {
+  auto locale = loc.get<detail::locale>();
+  if (!use_utf8 || locale == std::locale::classic()) {
+    buf.append(in.begin(), in.end());
+    return true;
+  }
+  // char16_t and char32_t codecvts are broken in MSVC (linkage errors) and
+  // gcc-4.
+#  if FMT_MSC_VERSION != 0 ||  \
+      (defined(__GLIBCXX__) && \
+       (!defined(_GLIBCXX_USE_DUAL_ABI) || _GLIBCXX_USE_DUAL_ABI == 0))
+  // The _GLIBCXX_USE_DUAL_ABI macro is always defined in libstdc++ from gcc-5
+  // and newer.
+  using code_unit = wchar_t;
+#  else
+  using code_unit = char32_t;
+#  endif
+  FMT_PRAGMA_CLANG(diagnostic push)
+  FMT_PRAGMA_CLANG(diagnostic ignored "-Wdeprecated")
+  auto& f = use_facet<std::codecvt<code_unit, char, std::mbstate_t>>(locale);
+  FMT_PRAGMA_CLANG(diagnostic pop)
+  constexpr size_t max_size = 32;
+  FMT_INDETERMINATE code_unit units[max_size];
+  code_unit* end = nullptr;
+  auto mb = std::mbstate_t();
+  const char* from_next = nullptr;
+  auto result =
+      f.in(mb, in.begin(), in.end(), from_next, units, units + max_size, end);
+  if (result != std::codecvt_base::ok) return false;
+  // In UTF-8 is used one to four one-byte code units.
+  FMT_INDETERMINATE auto u =
+      to_utf8<code_unit, basic_memory_buffer<char, max_size * 4>>();
+  if (!u.convert({units, to_unsigned(end - units)})) return false;
+  buf.append(u.c_str(), u.c_str() + u.size());
+  return true;
+}
+
+template <typename Char>
+FMT_FUNC auto bool_name_impl(bool value, locale_ref loc)
+    -> std::basic_string<Char> {
+  auto locale = loc.get<detail::locale>();
+  auto& facet = use_facet<numpunct<Char>>(locale);
+  return value ? facet.truename() : facet.falsename();
+}
+
 FMT_FUNC auto write_loc(appender out, loc_value value,
                         const format_specs& specs, locale_ref loc) -> bool {
   auto locale = loc.get<std::locale>();
