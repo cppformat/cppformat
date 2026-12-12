@@ -187,6 +187,16 @@ TEST(std_test, expected) {
   EXPECT_EQ(fmt::format("{}", std::unexpected<char>{'a'}), "unexpected('a')");
 
   EXPECT_FALSE((fmt::is_formattable<std::unexpected<unformattable2>>::value));
+
+  auto values = std::vector<std::string>{"a\nb"};
+  EXPECT_EQ(fmt::format("{}", std::expected<decltype(values), int>{values}),
+            "expected([\"a\\nb\"])");
+  EXPECT_EQ(fmt::format("{}", std::unexpected<decltype(values)>{values}),
+            "unexpected([\"a\\nb\"])");
+  EXPECT_EQ(fmt::format("{}",
+                        std::expected<int, decltype(values)>{
+                            std::unexpected<decltype(values)>{values}}),
+            "unexpected([\"a\\nb\"])");
 #endif
 }
 
@@ -311,6 +321,12 @@ TEST(std_test, variant) {
 
   EXPECT_EQ(fmt::format("{}", v6), "variant(valueless by exception)");
 
+  auto strings = std::vector<std::string>{"a\nb", "c"};
+  EXPECT_EQ(fmt::format("{}", std::variant<decltype(strings)>{strings}),
+            "variant([\"a\\nb\", \"c\"])");
+  auto tuple = std::make_tuple(std::string("a\tb"), 'c');
+  EXPECT_EQ(fmt::format("{}", std::variant<decltype(tuple)>{tuple}),
+            "variant((\"a\\tb\", 'c'))");
 #endif
 }
 
@@ -329,27 +345,6 @@ TEST(std_test, variant_format_as) {
       fmt::format("{}",
                   std::variant<my_nso::my_class_int>{my_nso::my_class_int{8}}),
       "variant(8)");
-#endif
-}
-
-TEST(std_test, variant_nested_formatters) {
-#ifdef __cpp_lib_variant
-  auto strings = std::vector<std::string>{"a\nb", "c"};
-  EXPECT_EQ("variant([\"a\\nb\", \"c\"])",
-            fmt::format("{}", std::variant<decltype(strings)>{strings}));
-  auto tuple = std::make_tuple(std::string("a\tb"), 'c');
-  EXPECT_EQ("variant((\"a\\tb\", 'c'))",
-            fmt::format("{}", std::variant<decltype(tuple)>{tuple}));
-#endif
-#ifdef __cpp_lib_expected
-  auto values = std::vector<std::string>{"a\nb"};
-  EXPECT_EQ("expected([\"a\\nb\"])",
-            fmt::format("{}", std::expected<decltype(values), int>{values}));
-  EXPECT_EQ("unexpected([\"a\\nb\"])",
-            fmt::format("{}", std::unexpected<decltype(values)>{values}));
-  EXPECT_EQ("unexpected([\"a\\nb\"])",
-            fmt::format("{}", std::expected<int, decltype(values)>{
-                                  std::unexpected<decltype(values)>{values}}));
 #endif
 }
 
