@@ -393,7 +393,7 @@ template <typename Char, typename OutputIt,
           FMT_ENABLE_IF(!std::is_same<Char, char>::value)>
 auto write(OutputIt out, const std::tm& time, const std::locale& loc,
            char format, char modifier = 0) -> OutputIt {
-  FMT_INDETERMINATE buffer_t<Char, OutputIt> buf = get_buffer<Char>(out);
+  auto&& buf = get_buffer<Char>(out);
   do_write<Char>(buf, time, loc, format, modifier);
   return get_iterator(buf, out);
 }
@@ -632,7 +632,7 @@ inline void write_digit2_separated(char* buf, unsigned a, unsigned b,
 
   constexpr size_t len = 8;
   if (is_big_endian) {
-    FMT_INDETERMINATE char tmp[len];
+    char tmp[len];
     std::memcpy(tmp, &digits, len);
     std::reverse_copy(tmp, tmp + len, buf);
   } else {
@@ -1362,7 +1362,7 @@ class tm_writer {
       format_localized('X', ns == numeric_system::standard ? '\0' : 'E');
   }
   void on_us_date() {
-    FMT_INDETERMINATE char buf[8];
+    char buf[8];
     write_digit2_separated(buf, to_unsigned(tm_mon() + 1),
                            to_unsigned(tm_mday()),
                            to_unsigned(split_year_lower(tm_year())), '/');

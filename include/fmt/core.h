@@ -217,7 +217,7 @@
 // Opts a local variable out of the automatic initialization done for C++26
 // erroneous behavior and -ftrivial-auto-var-init.
 #ifdef FMT_INDETERMINATE
-// Use the provided definition
+// Use the provided definition.
 #elif FMT_CPLUSPLUS > 202302L && FMT_HAS_CPP_ATTRIBUTE(indeterminate)
 #  define FMT_INDETERMINATE [[indeterminate]]
 #elif FMT_HAS_CPP_ATTRIBUTE(gnu::uninitialized)
