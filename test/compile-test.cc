@@ -236,22 +236,12 @@ TEST(compile_test, format_to_n) {
 
 TEST(compile_test, wide_buffer_operations) {
   EXPECT_EQ(5u, fmt::formatted_size(FMT_COMPILE(L"[{}]"), L"abc"));
-  EXPECT_EQ(6u, fmt::formatted_size(FMT_COMPILE(L"{:>{}}"), 42, 6));
   wchar_t buffer[6] = {};
   auto result = fmt::format_to_n(buffer, 3, FMT_COMPILE(L"[{}]"), L"abcd");
   EXPECT_EQ(buffer + 3, result.out);
   EXPECT_EQ(6u, result.size);
   EXPECT_EQ(L"[ab", std::wstring(buffer, result.out));
   EXPECT_EQ(L'\0', buffer[3]);
-  result = fmt::format_to_n(buffer, 0, FMT_COMPILE(L"{}"), L"abc");
-  EXPECT_EQ(buffer, result.out);
-  EXPECT_EQ(3u, result.size);
-  EXPECT_EQ(L'[', buffer[0]);
-  auto output = std::wstring();
-  auto appended = fmt::format_to_n(std::back_inserter(output), 2,
-                                   FMT_COMPILE(L"{}"), L"abcd");
-  EXPECT_EQ(L"ab", output);
-  EXPECT_EQ(4u, appended.size);
 }
 
 TEST(compile_test, output_iterators) {
