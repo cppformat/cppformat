@@ -1158,13 +1158,37 @@ TEST(chrono_test, calendar_padding) {
   EXPECT_EQ("  Jan", fmt::format("{:>5}", fmt::month(1)));
   EXPECT_EQ("2024 ", fmt::format("{:5}", fmt::year(2024)));
   EXPECT_EQ("  Sat", fmt::format("{:>5}", fmt::weekday(6)));
-  EXPECT_EQ(" 2024-01-05",
-            fmt::format("{:>11}",
-                        fmt::year_month_day(fmt::year(2024), fmt::month(1),
-                                            fmt::day(5))));
+  EXPECT_EQ(
+      " 2024-01-05",
+      fmt::format("{:>11}", fmt::year_month_day(fmt::year(2024), fmt::month(1),
+                                                fmt::day(5))));
 
   // An explicit chrono format still overrides the default.
   EXPECT_EQ("January", fmt::format("{:%B}", fmt::month(1)));
+}
+
+TEST(chrono_test, calendar_missing_fields) {
+  EXPECT_THROW_MSG((void)fmt::format(fmt::runtime("{:%Y}"), fmt::month(3)),
+                   fmt::format_error, "no format");
+  EXPECT_THROW_MSG((void)fmt::format(fmt::runtime("{:%Y}"), fmt::day(7)),
+                   fmt::format_error, "no format");
+  EXPECT_THROW_MSG((void)fmt::format(fmt::runtime("{:%Y}"), fmt::weekday(1)),
+                   fmt::format_error, "no format");
+  EXPECT_THROW_MSG((void)fmt::format(fmt::runtime("{:%m}"), fmt::year(2026)),
+                   fmt::format_error, "no format");
+  EXPECT_THROW_MSG((void)fmt::format(fmt::runtime("{:%H}"), fmt::year(2026)),
+                   fmt::format_error, "no format");
+  auto date = fmt::year_month_day(fmt::year(2026), fmt::month(3), fmt::day(7));
+  for (auto spec : {"{:%H}", "{:%I}", "{:%M}", "{:%S}", "{:%R}", "{:%T}",
+                    "{:%r}", "{:%p}", "{:%X}", "{:%c}"}) {
+    EXPECT_THROW_MSG((void)fmt::format(fmt::runtime(spec), date),
+                     fmt::format_error, "no format");
+  }
+  EXPECT_EQ("2026-03-07 Sat 066", fmt::format("{:%F %a %j}", date));
+  EXPECT_EQ("03 Mar", fmt::format("{:%m %b}", fmt::month(3)));
+  EXPECT_EQ("07  7", fmt::format("{:%d %e}", fmt::day(7)));
+  EXPECT_EQ("2026 26 20", fmt::format("{:%Y %y %C}", fmt::year(2026)));
+  EXPECT_EQ("Mon 1 1", fmt::format("{:%a %w %u}", fmt::weekday(1)));
 }
 
 TEST(chrono_test, year_month_day) {
